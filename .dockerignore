@@ -14,6 +14,7 @@ test
 *.db-journal
 README.md
 ildis.code-workspace
+!mapper.json
 .superpowers
 .claude
 Dockerfile

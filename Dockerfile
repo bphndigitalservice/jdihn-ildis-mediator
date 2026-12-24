@@ -20,8 +20,8 @@ RUN bun compile ./src/index.ts \
   && chmod 555 /out/jdihn-ildis-forwarder
 
 FROM debian:bookworm-slim AS layout
-RUN mkdir -p /data /ildis/common/dokumen /home/forwarder \
-  && chown -R 10001:10001 /data /ildis/common/dokumen /home/forwarder
+RUN mkdir -p /data /ildis/common/dokumen /home/forwarder /config \
+  && chown -R 10001:10001 /data /ildis/common/dokumen /home/forwarder /config
 
 FROM gcr.io/distroless/base-debian12 AS runtime
 
@@ -36,6 +36,7 @@ WORKDIR /home/forwarder
 ENV PORT=8787 \
     HOME=/home/forwarder \
     MAPPING_DB_PATH=/data/mapping.sqlite \
+    MAPPER_PATH=/config/mapper.json \
     ILDIS_DOKUMEN_DIR=/ildis/common/dokumen
 
 EXPOSE 8787
