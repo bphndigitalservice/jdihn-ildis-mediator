@@ -1,0 +1,52 @@
+import { describe, expect, test } from "bun:test";
+import { loadConfig } from "../src/config";
+
+describe("loadConfig", () => {
+  test("defaults allowedJenis, download limits, and port", () => {
+    const config = loadConfig({});
+    expect(config.port).toBe(8787);
+    expect(config.allowedJenis).toEqual(["Peraturan Menteri"]);
+    expect(config.downloadMaxBytes).toBe(50 * 1024 * 1024);
+    expect(config.downloadTimeoutMs).toBe(15000);
+  });
+
+  test("parses comma-separated allow lists, trimming and dropping empties", () => {
+    const config = loadConfig({
+      ALLOWED_SOURCE_NAMES: " peraturan.go.id, ,jdih.kemenkum.go.id ",
+      ALLOWED_JENIS: " Peraturan Menteri , Permenkum ",
+      ALLOWED_INSTITUTION_IDS: " 42, ,7 ",
+      ALLOWED_EXTERNAL_INSTITUTION_IDS: " 27, ,abc ",
+    });
+    expect(config.allowedSourceNames).toEqual(["peraturan.go.id", "jdih.kemenkum.go.id"]);
+    expect(config.allowedJenis).toEqual(["Peraturan Menteri", "Permenkum"]);
+    expect(config.allowedInstitutionIds).toEqual([42, 7]);
+    expect(config.allowedExternalInstitutionIds).toEqual(["27", "abc"]);
+  });
+
+  test("reads webhook, mapping, and ildis env names", () => {
+    const config = loadConfig({
+      PORT: "9000",
+      WEBHOOK_SECRET: "hub-secret",
+      MAPPING_DB_PATH: "/tmp/forwarder.sqlite",
+      ILDIS_DB_HOST: "127.0.0.1",
+      ILDIS_DB_PORT: "3307",
+      ILDIS_DB_USER: "ildis",
+      ILDIS_DB_PASSWORD: "pw",
+      ILDIS_DB_NAME: "ildis",
+      ILDIS_DOKUMEN_DIR: "/mnt/data/ildis/common/dokumen",
+      ILDIS_PUBLIC_DOMAIN: "https://jdih.kemenkum.go.id",
+    });
+    expect(config.port).toBe(9000);
+    expect(config.webhookSecret).toBe("hub-secret");
+    expect(config.mappingDbPath).toBe("/tmp/forwarder.sqlite");
+    expect(config.ildisDb).toEqual({
+      host: "127.0.0.1",
+      port: 3307,
+      user: "ildis",
+      password: "pw",
+      database: "ildis",
+    });
+    expect(config.ildisDokumenDir).toBe("/mnt/data/ildis/common/dokumen");
+    expect(config.ildisPublicDomain).toBe("https://jdih.kemenkum.go.id");
+  });
+});
