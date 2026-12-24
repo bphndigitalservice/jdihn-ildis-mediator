@@ -28,6 +28,7 @@ FROM gcr.io/distroless/base-debian12 AS runtime
 COPY --from=layout --chown=10001:10001 /data /data
 COPY --from=layout --chown=10001:10001 /ildis/common/dokumen /ildis/common/dokumen
 COPY --from=layout --chown=10001:10001 /home/forwarder /home/forwarder
+COPY --from=layout --chown=10001:10001 /config /config
 COPY --from=build --chown=10001:10001 /out/jdihn-ildis-forwarder /jdihn-ildis-forwarder
 
 USER 10001:10001

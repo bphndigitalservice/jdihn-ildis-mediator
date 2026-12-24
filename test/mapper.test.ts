@@ -35,4 +35,17 @@ describe("jenis mapper", () => {
     writeFileSync(path, "not-json");
     expect(() => loadJenisMapper(path)).toThrow();
   });
+
+  test("throws when jenis keys collide after case folding", () => {
+    const dir = mkdtempSync(join(tmpdir(), "mapper-"));
+    const path = join(dir, "mapper.json");
+    writeFileSync(
+      path,
+      JSON.stringify({
+        "Peraturan Menteri": { ildis_id: 25 },
+        "peraturan menteri": { ildis_id: 99 },
+      }),
+    );
+    expect(() => loadJenisMapper(path)).toThrow();
+  });
 });

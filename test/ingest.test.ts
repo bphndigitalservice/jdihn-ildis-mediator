@@ -417,6 +417,27 @@ describe("ingestEvent", () => {
     expect(ildis.documents[0]?.row.slug).toBe("permen-12-2026");
   });
 
+  test("maps Peraturan Menteri through a non-seed mapper id", async () => {
+    const ildis = memoryIldis({
+      types: [
+        { id: 25, name: "PERATURAN MENTERI", singkatan: "PERMEN" },
+        { id: 99, name: "PERATURAN MENTERI PRODUKSI", singkatan: "PERMEN-PROD" },
+      ],
+    });
+    const ingestDeps = deps({
+      ildis,
+      mapper: memoryMapper({ "Peraturan Menteri": 99 }),
+    });
+
+    const outcome = await ingestEvent(baseEvent(), ingestDeps);
+
+    expect(outcome).toBe("ingested");
+    expect(ildis.calls.findDocumentType).toBe(0);
+    expect(ildis.documents[0]?.row.dokumen_type_id).toBe(99);
+    expect(ildis.documents[0]?.row.jenis_peraturan).toBe("PERATURAN MENTERI PRODUKSI");
+    expect(ildis.documents[0]?.row.singkatan_jenis).toBe("PERMEN-PROD");
+  });
+
   test("unmapped jenis throws and does not mark processed", async () => {
     const ildis = memoryIldis();
     const ingestDeps = deps({

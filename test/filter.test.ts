@@ -12,6 +12,7 @@ function baseConfig(overrides: Partial<Config> = {}): Config {
     allowedInstitutionIds: [42],
     allowedExternalInstitutionIds: ["27"],
     mappingDbPath: "/tmp/forwarder.sqlite",
+    mapperPath: "./mapper.json",
     ildisDb: { host: "127.0.0.1", port: 3306, user: "ildis", password: "pw", database: "ildis" },
     ildisDokumenDir: "/tmp/dokumen",
     ildisPublicDomain: "https://jdih.kemenkum.go.id",

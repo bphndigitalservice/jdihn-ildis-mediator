@@ -13,6 +13,9 @@ export function loadJenisMapper(path: string): JenisMapper {
     if (key === "") {
       throw new Error(`mapper entry has an empty jenis key`);
     }
+    if (byJenis.has(key)) {
+      throw new Error(`mapper has colliding jenis keys for ${jenis}`);
+    }
     byJenis.set(key, readIldisId(jenis, entry));
   }
 
