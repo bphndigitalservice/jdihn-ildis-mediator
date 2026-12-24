@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -499,6 +499,45 @@ describe("ingestEvent", () => {
     expect(ildis.calls.setAbstrakFilename).toBe(0);
     expect(ildis.documents[0]?.row.is_publish).toBe(1);
   });
+
+  test("overlapping ingest of the same new document inserts once", async () => {
+    const ildis = memoryIldis();
+    const insertDocument = ildis.insertDocument.bind(ildis);
+    ildis.insertDocument = async (row) => {
+      await Bun.sleep(40);
+      return insertDocument(row);
+    };
+    const ingestDeps = deps({ ildis });
+    const event = baseEvent();
+
+    const outcomes = await Promise.all([ingestEvent(event, ingestDeps), ingestEvent(event, ingestDeps)]);
+
+    expect(ildis.calls.insertDocument).toBe(1);
+    expect(ildis.documents).toHaveLength(1);
+    expect(outcomes.sort()).toEqual(["duplicate", "ingested"]);
+    expect(ingestDeps.store.getMappedIldisId(98765)).toBe(ildis.documents[0]?.id ?? null);
+    expect(ingestDeps.store.getProcessed("evt-1")).toEqual({ outcome: "ingested" });
+  });
+
+  test("overlapping events for the same document_id insert once", async () => {
+    const ildis = memoryIldis();
+    const insertDocument = ildis.insertDocument.bind(ildis);
+    ildis.insertDocument = async (row) => {
+      await Bun.sleep(40);
+      return insertDocument(row);
+    };
+    const ingestDeps = deps({ ildis });
+
+    const outcomes = await Promise.all([
+      ingestEvent(baseEvent({ event_id: "evt-a" }), ingestDeps),
+      ingestEvent(baseEvent({ event_id: "evt-b", action: "update" }), ingestDeps),
+    ]);
+
+    expect(ildis.calls.insertDocument).toBe(1);
+    expect(ildis.documents).toHaveLength(1);
+    expect(outcomes).toEqual(["ingested", "ingested"]);
+    expect(ingestDeps.store.getMappedIldisId(98765)).toBe(ildis.documents[0]?.id ?? null);
+  });
 });
 
 describe("webhook ingest route", () => {
@@ -630,5 +669,43 @@ describe("webhook ingest route", () => {
     expect(res.status).toBe(500);
     expect(webhookStore.getProcessed("evt-1")).toBeNull();
     expect(ildis.documents).toHaveLength(0);
+  });
+
+  test("webhook 500 logs the ingest error and event_id", async () => {
+    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const ildis = memoryIldis({ types: [] });
+      const { app } = webhookApp(ildis);
+
+      const res = await postSigned(app, baseEvent());
+
+      expect(res.status).toBe(500);
+      expect(errorSpy).toHaveBeenCalled();
+      const payload = errorSpy.mock.calls[0]?.[1] as { event_id?: string; error?: string } | undefined;
+      expect(payload?.event_id).toBe("evt-1");
+      expect(payload?.error?.toLowerCase()).toContain("document_type");
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  test("webhook JSON parse failure logs the error", async () => {
+    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const ildis = memoryIldis();
+      const { app } = webhookApp(ildis);
+      const body = "{";
+
+      const res = await app.request("/webhooks/jdihn", {
+        method: "POST",
+        headers: { "X-JDIHN-Signature": signBody("secret", body) },
+        body,
+      });
+
+      expect(res.status).toBe(500);
+      expect(errorSpy).toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

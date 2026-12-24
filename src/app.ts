@@ -26,11 +26,15 @@ export function createApp(options?: AppOptions): Hono {
       return c.body(null, 401);
     }
 
+    let eventId: string | undefined;
     try {
       if (store === undefined || ildis === undefined) {
         throw new Error("ingest dependencies are not configured");
       }
       const event = JSON.parse(body) as ForwarderEvent;
+      if (typeof event.event_id === "string") {
+        eventId = event.event_id;
+      }
       const outcome = await ingestEvent(event, {
         store,
         ildis,
@@ -38,7 +42,14 @@ export function createApp(options?: AppOptions): Hono {
         config,
       });
       return c.json({ outcome }, 200);
-    } catch {
+    } catch (error) {
+      console.error("jdihn webhook ingest failed", {
+        event_id: eventId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      if (error instanceof Error && error.stack !== undefined) {
+        console.error(error.stack);
+      }
       return c.body(null, 500);
     }
   });
