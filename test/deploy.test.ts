@@ -89,6 +89,14 @@ describe("host deploy artifacts", () => {
     expect(install).not.toContain("dist/jim");
   });
 
+  test("Ubuntu installer does not treat os-release VERSION as the jim release", async () => {
+    const install = await read("deploy/install-ubuntu.sh");
+    const sourceIndex = install.indexOf("/etc/os-release");
+    expect(sourceIndex).toBeGreaterThan(-1);
+    expect(install.slice(sourceIndex)).not.toContain("$VERSION");
+    expect(install.slice(sourceIndex)).not.toContain("${VERSION");
+  });
+
   test("Ubuntu installer help does not require root", async () => {
     const proc = Bun.spawn({
       cmd: ["bash", join(repoRoot, "deploy/install-ubuntu.sh"), "--help"],

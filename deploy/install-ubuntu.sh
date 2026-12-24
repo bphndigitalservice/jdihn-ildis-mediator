@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO="${JIM_REPO:-bphndigitalservice/jdihn-ildis-mediator}"
-VERSION="${JIM_VERSION:-}"
+RELEASE_VERSION="${JIM_VERSION:-}"
 
 usage() {
   cat <<'EOF'
@@ -25,7 +25,7 @@ EOF
 while [[ $# -gt 0 ]]; do
   case $1 in
     --version)
-      VERSION="$2"
+      RELEASE_VERSION="$2"
       shift 2
       ;;
     -h|--help)
@@ -50,9 +50,12 @@ if [[ ! -f /etc/os-release ]]; then
   exit 1
 fi
 
-# shellcheck disable=SC1091
-. /etc/os-release
-if [[ "${ID}" != "ubuntu" ]]; then
+OS_ID="$(
+  # shellcheck disable=SC1091
+  . /etc/os-release
+  printf '%s' "${ID:-}"
+)"
+if [[ "${OS_ID}" != "ubuntu" ]]; then
   echo "install-ubuntu.sh supports Ubuntu only" >&2
   exit 1
 fi
@@ -68,8 +71,8 @@ if ! command -v curl >/dev/null 2>&1 || ! command -v install >/dev/null 2>&1; th
   apt-get install -y --no-install-recommends curl ca-certificates coreutils
 fi
 
-if [[ -n "$VERSION" ]]; then
-  TAG="v${VERSION#v}"
+if [[ -n "$RELEASE_VERSION" ]]; then
+  TAG="v${RELEASE_VERSION#v}"
 else
   LATEST_URL="$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest")"
   TAG="${LATEST_URL##*/}"
