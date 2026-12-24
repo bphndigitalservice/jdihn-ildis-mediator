@@ -1,0 +1,31 @@
+[Unit]
+Description=JIM — JDIHN ILDIS Mediator
+Documentation=file:///opt/jim/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jim
+Group=jim
+WorkingDirectory=/opt/jim
+EnvironmentFile=/opt/jim/.env
+ExecStart=/opt/jim/jim
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictRealtime=true
+SystemCallArchitectures=native
+ReadWritePaths=/var/lib/jim /mnt/data/ildis/common/dokumen
+
+[Install]
+WantedBy=multi-user.target

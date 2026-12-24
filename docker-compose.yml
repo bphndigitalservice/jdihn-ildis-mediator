@@ -13,6 +13,9 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 512m
+    cpus: 0.50
     env_file:
       - path: .env
         required: false
@@ -30,7 +33,7 @@ services:
       - ${ILDIS_DOKUMEN_DIR:?Set ILDIS_DOKUMEN_DIR in .env to the host dokumen directory}:/ildis/common/dokumen
       - ./mapper.json:/config/mapper.json:ro
     healthcheck:
-      test: ["CMD", "/jdihn-ildis-mediator", "--healthcheck"]
+      test: ["CMD", "/jim", "--healthcheck"]
       interval: 30s
       timeout: 3s
       retries: 3

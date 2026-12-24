@@ -1,0 +1,2 @@
+#Type Name  ID  GECOS                 Home         Shell
+u     jim   -   "JIM mediator"        /var/lib/jim /usr/sbin/nologin

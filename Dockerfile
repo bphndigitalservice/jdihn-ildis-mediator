@@ -13,11 +13,11 @@ COPY src ./src
 # for the platform this build runs on. The executable does not load .env unless
 # --compile-autoload-dotenv is set.
 RUN bun compile ./src/index.ts \
-  --outfile /out/jdihn-ildis-mediator \
+  --outfile /out/jim \
   --minify \
   --sourcemap=none \
   --compile-autoload-dotenv \
-  && chmod 555 /out/jdihn-ildis-mediator
+  && chmod 555 /out/jim
 
 FROM debian:bookworm-slim AS layout
 RUN mkdir -p /data /ildis/common/dokumen /home/mediator /config \
@@ -29,7 +29,7 @@ COPY --from=layout --chown=10001:10001 /data /data
 COPY --from=layout --chown=10001:10001 /ildis/common/dokumen /ildis/common/dokumen
 COPY --from=layout --chown=10001:10001 /home/mediator /home/mediator
 COPY --from=layout --chown=10001:10001 /config /config
-COPY --from=build --chown=10001:10001 /out/jdihn-ildis-mediator /jdihn-ildis-mediator
+COPY --from=build --chown=10001:10001 /out/jim /jim
 
 USER 10001:10001
 WORKDIR /home/mediator
@@ -43,6 +43,6 @@ ENV PORT=8787 \
 EXPOSE 8787
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD ["/jdihn-ildis-mediator", "--healthcheck"]
+  CMD ["/jim", "--healthcheck"]
 
-ENTRYPOINT ["/jdihn-ildis-mediator"]
+ENTRYPOINT ["/jim"]

@@ -92,6 +92,28 @@ describe("container-build.sh", () => {
     expect(readFileSync(logPath, "utf8")).toBe("");
   });
 
+  test("scan script requires a local image tag and fails when no scanner exists", async () => {
+    const scan = join(repoRoot, "scripts/container-scan.sh");
+    const missing = await Bun.spawn({
+      cmd: [scan],
+      cwd: repoRoot,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(await missing.exited).not.toBe(0);
+
+    const noScanner = await Bun.spawn({
+      cmd: [scan, "jdihn-ildis-mediator:scan-test"],
+      cwd: repoRoot,
+      env: { ...process.env, PATH: "/usr/bin:/bin" },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const output = `${await new Response(noScanner.stdout).text()}${await new Response(noScanner.stderr).text()}`;
+    expect(await noScanner.exited).not.toBe(0);
+    expect(output.toLowerCase()).toContain("trivy");
+  });
+
   test("README documents the mediator registry release command", async () => {
     const readme = await Bun.file(join(repoRoot, "README.md")).text();
     expect(readme).toContain("./scripts/container-build.sh --version 1.0.0");
