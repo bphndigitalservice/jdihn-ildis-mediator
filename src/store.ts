@@ -7,6 +7,7 @@ export type Store = {
   markProcessed(eventId: string, outcome: Outcome, detail: string): void;
   getMappedIldisId(jdihnDocumentId: number): number | null;
   putMapping(jdihnDocumentId: number, ildisDocumentId: number, sourceName: string, originKey: string): void;
+  ping(): void;
   close(): void;
 };
 
@@ -63,6 +64,9 @@ export function openStore(path: string): Store {
     },
     putMapping(jdihnDocumentId: number, ildisDocumentId: number, sourceName: string, originKey: string): void {
       putMappingStmt.run(jdihnDocumentId, ildisDocumentId, sourceName, originKey, new Date().toISOString());
+    },
+    ping(): void {
+      db.query("SELECT 1").get();
     },
     close(): void {
       db.close();

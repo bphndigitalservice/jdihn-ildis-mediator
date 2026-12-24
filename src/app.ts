@@ -17,7 +17,16 @@ export function createApp(options?: AppOptions): Hono {
   const config: Config = { ...loadConfig(), ...overrides };
   const app = new Hono();
 
-  app.get("/health", (c) => c.json({ ok: true }));
+  app.get("/health", (c) => {
+    if (store !== undefined) {
+      try {
+        store.ping();
+      } catch {
+        return c.json({ ok: false }, 503);
+      }
+    }
+    return c.json({ ok: true });
+  });
 
   app.post("/webhooks/jdihn", async (c) => {
     const body = await c.req.text();
