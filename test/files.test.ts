@@ -6,7 +6,7 @@ import { downloadPdf, storedFilename, writeDokumenFile } from "../src/files";
 
 const PDF_BYTES = new TextEncoder().encode("%PDF-1.4\n%fixture\n");
 const HTML_BYTES = new TextEncoder().encode("<html>not a pdf</html>");
-const DOWNLOAD_OPTS = { timeoutMs: 2000, maxBytes: 50 * 1024 * 1024 };
+const DOWNLOAD_OPTS = { timeoutMs: 2000, maxBytes: 50 * 1024 * 1024, allowPrivateHosts: true };
 
 let server: ReturnType<typeof Bun.serve>;
 let baseUrl: string;
@@ -61,13 +61,48 @@ describe("downloadPdf", () => {
 
   test("throws when body exceeds maxBytes", async () => {
     await expect(
-      downloadPdf(`${baseUrl}/huge.pdf`, { timeoutMs: 2000, maxBytes: 16 }),
+      downloadPdf(`${baseUrl}/huge.pdf`, { timeoutMs: 2000, maxBytes: 16, allowPrivateHosts: true }),
     ).rejects.toThrow();
   });
 
   test("throws when download exceeds timeoutMs", async () => {
     await expect(
-      downloadPdf(`${baseUrl}/slow.pdf`, { timeoutMs: 50, maxBytes: 50 * 1024 * 1024 }),
+      downloadPdf(`${baseUrl}/slow.pdf`, {
+        timeoutMs: 50,
+        maxBytes: 50 * 1024 * 1024,
+        allowPrivateHosts: true,
+      }),
+    ).rejects.toThrow();
+  });
+
+  test("file URL rejected", async () => {
+    await expect(
+      downloadPdf("file:///tmp/secret.pdf", { timeoutMs: 2000, maxBytes: 50 * 1024 * 1024 }),
+    ).rejects.toThrow();
+  });
+
+  test("redirect to a private or loopback host is rejected under production rules", async () => {
+    await expect(
+      downloadPdf("https://partner.example/file.pdf", {
+        timeoutMs: 2000,
+        maxBytes: 50 * 1024 * 1024,
+        fetch: async (input) => {
+          const url = String(input);
+          if (url === "https://partner.example/file.pdf") {
+            return new Response(null, {
+              status: 302,
+              headers: { Location: "http://127.0.0.1/secret.pdf" },
+            });
+          }
+          throw new Error(`unexpected fetch of ${url}`);
+        },
+      }),
+    ).rejects.toThrow();
+  });
+
+  test("production rules reject loopback hosts", async () => {
+    await expect(
+      downloadPdf(`${baseUrl}/ok.pdf`, { timeoutMs: 2000, maxBytes: 50 * 1024 * 1024 }),
     ).rejects.toThrow();
   });
 });
@@ -82,7 +117,7 @@ describe("storedFilename", () => {
   });
 
   test("drops directory segments so the name cannot escape the dokumen dir", () => {
-    expect(storedFilename(9, "../../etc/passwd", "download.pdf")).toBe("9-passwd");
+    expect(storedFilename(9, "../../etc/passwd", "download.pdf")).toBe("9-passwd.pdf");
     expect(storedFilename(9, "nested\\..\\secret.pdf", "download.pdf")).toBe("9-secret.pdf");
     expect(storedFilename(9, "/tmp/../file.pdf", "download.pdf")).toBe("9-file.pdf");
   });
@@ -92,6 +127,17 @@ describe("storedFilename", () => {
     const stored = storedFilename(123, longName, "download.pdf");
     expect(stored.startsWith("123-")).toBe(true);
     expect(stored.length).toBeLessThanOrEqual(255);
+    expect(stored.endsWith(".pdf")).toBe(true);
+  });
+
+  test("partner name without extension gets .pdf", () => {
+    expect(storedFilename(42, "peraturan-menteri", "download.pdf")).toBe("42-peraturan-menteri.pdf");
+  });
+
+  test("truncation of a long name still ends with .pdf", () => {
+    const stored = storedFilename(8, "b".repeat(400), "download.pdf");
+    expect(stored.length).toBeLessThanOrEqual(255);
+    expect(stored.endsWith(".pdf")).toBe(true);
   });
 });
 

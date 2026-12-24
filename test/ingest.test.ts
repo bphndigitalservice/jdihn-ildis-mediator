@@ -642,7 +642,7 @@ describe("webhook ingest route", () => {
     });
     const ildis = memoryIldis();
     const { app, store: webhookStore } = webhookApp(ildis, {
-      downloadPdf,
+      downloadPdf: (url, opts) => downloadPdf(url, { ...opts, allowPrivateHosts: true }),
       storedFilename,
       writeDokumenFile,
     });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { loadConfig } from "../src/config";
+import { assertProductionConfig, loadConfig } from "../src/config";
 
 describe("loadConfig", () => {
   test("defaults allowedJenis, download limits, and port", () => {
@@ -48,5 +48,13 @@ describe("loadConfig", () => {
     });
     expect(config.ildisDokumenDir).toBe("/mnt/data/ildis/common/dokumen");
     expect(config.ildisPublicDomain).toBe("https://jdih.kemenkum.go.id");
+  });
+
+  test("assertProductionConfig rejects an empty webhook secret", () => {
+    expect(() => assertProductionConfig(loadConfig({}))).toThrow("WEBHOOK_SECRET is required");
+    expect(() => assertProductionConfig(loadConfig({ WEBHOOK_SECRET: "   " }))).toThrow(
+      "WEBHOOK_SECRET is required",
+    );
+    expect(() => assertProductionConfig(loadConfig({ WEBHOOK_SECRET: "hub-secret" }))).not.toThrow();
   });
 });

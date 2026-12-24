@@ -54,6 +54,12 @@ function parseCsv(value: string | undefined): string[] {
     .filter((entry) => entry.length > 0);
 }
 
+export function assertProductionConfig(config: Config): void {
+  if (config.webhookSecret.trim() === "") {
+    throw new Error("WEBHOOK_SECRET is required");
+  }
+}
+
 function parsePositiveInt(value: string | undefined, fallback: number): number {
   if (value === undefined || value.trim() === "") {
     return fallback;

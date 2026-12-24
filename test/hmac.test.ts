@@ -55,6 +55,12 @@ describe("hmac", () => {
     expect(verifySignature("secret", "sha256=deadbeef", body)).toBe(false);
   });
 
+  test("verifySignature rejects when secret is empty", () => {
+    const body = `{"event_id":"e1"}`;
+    const header = signBody("", body);
+    expect(verifySignature("", header, body)).toBe(false);
+  });
+
   test("rejects unsigned webhook", async () => {
     const res = await createApp({ webhookSecret: "secret" }).request("/webhooks/jdihn", {
       method: "POST",

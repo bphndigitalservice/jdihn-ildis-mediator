@@ -14,7 +14,7 @@ bun run src/index.ts
 Bun loads `.env` automatically. The process listens on `PORT` (default `8787`).
 
 - `GET /health` — process is up. When the mapping store is open, health also runs `SELECT 1` on SQLite and returns 503 if the mapping DB is unreachable.
-- `POST /webhooks/jdihn` — HMAC-SHA256 of the raw body in `X-JDIHN-Signature` (`sha256=<hex>`), using `WEBHOOK_SECRET` (same value as the hub `FORWARDER_WEBHOOK_SECRET`).
+- `POST /webhooks/jdihn` — HMAC-SHA256 of the raw body in `X-JDIHN-Signature` (`sha256=<hex>`), using `WEBHOOK_SECRET` (same value as the hub `FORWARDER_WEBHOOK_SECRET`). `WEBHOOK_SECRET` is required; the production process refuses to start when it is empty.
 
 ## Configuration
 
@@ -23,7 +23,7 @@ Copy `.env.example` and fill in real values. Do not commit `.env`.
 | Variable | Purpose |
 |---|---|
 | `PORT` | HTTP listen port. Default `8787`. |
-| `WEBHOOK_SECRET` | Shared HMAC secret with the hub. |
+| `WEBHOOK_SECRET` | Shared HMAC secret with the hub. Required and must be non-empty. |
 | `ALLOWED_SOURCE_NAMES` | Comma-separated Integration Project `source_name` values. |
 | `ALLOWED_JENIS` | Comma-separated mapped `jenis` values, case-insensitive. Default `Peraturan Menteri`. |
 | `ALLOWED_INSTITUTION_IDS` | Comma-separated JDIHN `institution_id` values. |
@@ -35,7 +35,13 @@ Copy `.env.example` and fill in real values. Do not commit `.env`.
 
 Empty `ALLOWED_SOURCE_NAMES`, or both institution lists empty, means ingest nothing. Those events are acknowledged as filtered and ILDIS is left unchanged.
 
-Download timeout and size cap are code defaults, not env-parsed: 15000 ms and 50 MiB. A PDF download must start with `%PDF`.
+Download timeout and size cap are code defaults, not env-parsed: 15000 ms and 50 MiB. A PDF download must start with `%PDF`. Stored PDF and abstrak filenames always end with `.pdf` so ILDIS `SafeDownload` can serve them.
+
+Partner file URLs must be `http:` or `https:`. Production downloads reject loopback, link-local, and RFC1918 hosts, and each redirect hop is re-validated.
+
+## TEU on the public peraturan page
+
+v1 writes `teuBadan` to `document.teu` as specified. The public peraturan view reads T.E.U Badan from `data_pengarang`, which this service does not populate.
 
 ## ILDIS permissions
 

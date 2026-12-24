@@ -1,5 +1,6 @@
 import mysql from "mysql2/promise";
 import type { Config } from "./config";
+import { truncateKeepingPdfExtension } from "./files";
 import type { IldisDocumentWrite } from "./map";
 
 export type QueryFn = (sql: string, params?: unknown[]) => Promise<unknown>;
@@ -12,6 +13,8 @@ export type IldisClient = {
   upsertLampiran(ildisId: number, filename: string, publicUrl: string, judul: string): Promise<void>;
   setAbstrakFilename(ildisId: number, filename: string): Promise<void>;
 };
+
+const LAMPIRAN_VARCHAR_MAX = 255;
 
 const DOCUMENT_WRITE_COLUMNS = [
   "judul",
@@ -32,6 +35,8 @@ const DOCUMENT_WRITE_COLUMNS = [
   "nomor_panggil",
   "slug",
 ] as const;
+
+const DOCUMENT_UPDATE_COLUMNS = DOCUMENT_WRITE_COLUMNS.filter((column) => column !== "slug");
 
 export function createIldisClient(config: Config): IldisClient {
   const pool = mysql.createPool({
@@ -103,7 +108,15 @@ export function createIldisClientFromQuery(query: QueryFn): IldisClient {
     },
 
     async updateDocument(id: number, row: IldisDocumentWrite) {
-      const assignments = DOCUMENT_WRITE_COLUMNS.map((column) => `${column} = ?`).join(", ");
+      const existing = asRows(await query(`SELECT slug FROM document WHERE id = ?`, [id]));
+      const currentSlug = existing[0]?.slug;
+      const slugEmpty =
+        currentSlug === null || currentSlug === undefined || String(currentSlug).trim() === "";
+      const columns = slugEmpty ? DOCUMENT_WRITE_COLUMNS : DOCUMENT_UPDATE_COLUMNS;
+      const assignments = columns.map((column) => `${column} = ?`).join(", ");
+      const values = slugEmpty
+        ? documentWriteValues(row)
+        : documentWriteValues(row).slice(0, -1);
       await query(
         `UPDATE document
          SET ${assignments},
@@ -111,11 +124,14 @@ export function createIldisClientFromQuery(query: QueryFn): IldisClient {
              is_publish = 1,
              updated_at = NOW()
          WHERE id = ?`,
-        [...documentWriteValues(row), id],
+        [...values, id],
       );
     },
 
     async upsertLampiran(ildisId: number, filename: string, publicUrl: string, judul: string) {
+      const storedFilename = truncateKeepingPdfExtension(filename, LAMPIRAN_VARCHAR_MAX);
+      const storedUrl = truncateVarchar(publicUrl);
+      const storedJudul = truncateVarchar(judul);
       const existing = asRows(
         await query(
           `SELECT id FROM data_lampiran WHERE id_dokumen = ? ORDER BY id ASC LIMIT 1`,
@@ -128,7 +144,7 @@ export function createIldisClientFromQuery(query: QueryFn): IldisClient {
           `INSERT INTO data_lampiran (
              id_dokumen, judul_lampiran, url_lampiran, dokumen_lampiran, status, integrasi, created_at, updated_at
            ) VALUES (?, ?, ?, ?, 1, 1, NOW(), NOW())`,
-          [ildisId, judul, publicUrl, filename],
+          [ildisId, storedJudul, storedUrl, storedFilename],
         );
         return;
       }
@@ -142,7 +158,7 @@ export function createIldisClientFromQuery(query: QueryFn): IldisClient {
              integrasi = 1,
              updated_at = NOW()
          WHERE id = ?`,
-        [judul, publicUrl, filename, Number(current.id)],
+        [storedJudul, storedUrl, storedFilename, Number(current.id)],
       );
     },
 
@@ -176,6 +192,10 @@ function documentWriteValues(row: IldisDocumentWrite): unknown[] {
 
 function emptyToNull(value: string): string | null {
   return value === "" ? null : value;
+}
+
+function truncateVarchar(value: string, maxLength = LAMPIRAN_VARCHAR_MAX): string {
+  return value.length <= maxLength ? value : value.slice(0, maxLength);
 }
 
 function asRows(result: unknown): Record<string, unknown>[] {

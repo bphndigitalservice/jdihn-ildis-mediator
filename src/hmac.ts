@@ -6,7 +6,7 @@ export function signBody(secret: string, body: string): string {
 }
 
 export function verifySignature(secret: string, header: string | undefined, body: string): boolean {
-  if (header === undefined) {
+  if (secret.trim() === "" || header === undefined) {
     return false;
   }
 

@@ -127,19 +127,59 @@ describe("ildis writer", () => {
   });
 
   test("updateDocument keeps id, publishes, and refreshes updated_at", async () => {
-    const { query, calls } = recordingQuery(() => ({ affectedRows: 1 }));
+    const { query, calls } = recordingQuery((sql) => {
+      if (/select/i.test(sql) && /slug/i.test(sql)) {
+        return [{ slug: "permen-12-2026" }];
+      }
+      return { affectedRows: 1 };
+    });
     const client = createIldisClientFromQuery(query);
 
     await client.updateDocument(15, mappedRow({ judul: "Judul Baru" }));
 
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.sql.toLowerCase()).toMatch(/update\s+document/);
-    expect(calls[0]?.sql.toLowerCase()).toContain("updated_at");
-    expect(calls[0]?.sql.toLowerCase()).not.toMatch(/delete\s+from\s+document/);
-    expect(calls[0]?.params).toEqual(expect.arrayContaining(["Judul Baru", 15]));
-    expect(calls[0]?.params.at(-1)).toBe(15);
-    expect(calls[0]?.sql.toLowerCase()).toMatch(/is_publish\s*=\s*1/);
-    expect(calls[0]?.sql.toLowerCase()).toMatch(/tipe_dokumen\s*=\s*1/);
+    const update = calls.find((call) => /update\s+document/i.test(call.sql));
+    expect(update).toBeDefined();
+    expect(update?.sql.toLowerCase()).toContain("updated_at");
+    expect(update?.sql.toLowerCase()).not.toMatch(/delete\s+from\s+document/);
+    expect(update?.params).toEqual(expect.arrayContaining(["Judul Baru", 15]));
+    expect(update?.params.at(-1)).toBe(15);
+    expect(update?.sql.toLowerCase()).toMatch(/is_publish\s*=\s*1/);
+    expect(update?.sql.toLowerCase()).toMatch(/tipe_dokumen\s*=\s*1/);
+  });
+
+  test("update preserves a non-empty existing slug", async () => {
+    const { query, calls } = recordingQuery((sql) => {
+      if (/select/i.test(sql) && /slug/i.test(sql)) {
+        return [{ slug: "kept-existing-slug" }];
+      }
+      return { affectedRows: 1 };
+    });
+    const client = createIldisClientFromQuery(query);
+
+    await client.updateDocument(15, mappedRow({ slug: "permen-99-2026" }));
+
+    const update = calls.find((call) => /update\s+document/i.test(call.sql));
+    expect(update).toBeDefined();
+    expect(update?.sql.toLowerCase()).not.toMatch(/\bslug\s*=/);
+    expect(update?.params).not.toContain("permen-99-2026");
+    expect(update?.params).not.toContain("kept-existing-slug");
+  });
+
+  test("update fills slug when the existing value is empty", async () => {
+    const { query, calls } = recordingQuery((sql) => {
+      if (/select/i.test(sql) && /slug/i.test(sql)) {
+        return [{ slug: "" }];
+      }
+      return { affectedRows: 1 };
+    });
+    const client = createIldisClientFromQuery(query);
+
+    await client.updateDocument(15, mappedRow({ slug: "permen-12-2026" }));
+
+    const update = calls.find((call) => /update\s+document/i.test(call.sql));
+    expect(update).toBeDefined();
+    expect(update?.sql.toLowerCase()).toMatch(/\bslug\s*=/);
+    expect(update?.params).toContain("permen-12-2026");
   });
 
   test("upsertLampiran inserts then updates data_lampiran for the document", async () => {
@@ -175,6 +215,29 @@ describe("ildis writer", () => {
       "42-file-v2.pdf",
       "https://jdih.example/common/dokumen/42-file-v2.pdf",
     ]));
+  });
+
+  test("upsertLampiran truncates judul_lampiran longer than 255", async () => {
+    const { query, calls } = recordingQuery((sql) => {
+      if (/select/i.test(sql) && /data_lampiran/i.test(sql)) {
+        return [];
+      }
+      return { insertId: 1 };
+    });
+    const client = createIldisClientFromQuery(query);
+    const longJudul = "J".repeat(300);
+
+    await client.upsertLampiran(
+      42,
+      "42-file.pdf",
+      "https://jdih.example/common/dokumen/42-file.pdf",
+      longJudul,
+    );
+
+    const insert = calls.find((call) => /insert/i.test(call.sql));
+    expect(insert).toBeDefined();
+    expect(insert?.params).toContain("J".repeat(255));
+    expect(insert?.params).not.toContain(longJudul);
   });
 
   test("setAbstrakFilename stores the filename on document.abstrak", async () => {

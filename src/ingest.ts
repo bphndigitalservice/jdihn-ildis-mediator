@@ -1,5 +1,5 @@
 import type { Config } from "./config";
-import { downloadPdf, storedFilename, writeDokumenFile } from "./files";
+import { downloadPdf, storedFilename, truncateKeepingPdfExtension, writeDokumenFile } from "./files";
 import { shouldIngest } from "./filter";
 import type { IldisClient } from "./ildis";
 import { mapDocument } from "./map";
@@ -106,7 +106,9 @@ async function copyPdfIfUsable(
   }
 
   const bytes = await deps.files.downloadPdf(url, downloadOpts(deps.config));
-  const filename = deps.files.storedFilename(ildisId, event.document.fileDownload, "download.pdf");
+  const filename = truncateStoredName(
+    deps.files.storedFilename(ildisId, event.document.fileDownload, "download.pdf"),
+  );
   await deps.files.writeDokumenFile(deps.config.ildisDokumenDir, filename, bytes);
   const publicUrl = `${deps.config.ildisPublicDomain}/common/dokumen/${filename}`;
   await deps.ildis.upsertLampiran(ildisId, filename, publicUrl, judul === "" ? filename : judul);
@@ -119,9 +121,15 @@ async function copyAbstrakIfUsable(event: ForwarderEvent, ildisId: number, deps:
   }
 
   const bytes = await deps.files.downloadPdf(url, downloadOpts(deps.config));
-  const filename = deps.files.storedFilename(ildisId, filenameFromUrl(url), "abstrak.pdf");
+  const filename = truncateStoredName(
+    deps.files.storedFilename(ildisId, filenameFromUrl(url), "abstrak.pdf"),
+  );
   await deps.files.writeDokumenFile(deps.config.ildisDokumenDir, filename, bytes);
   await deps.ildis.setAbstrakFilename(ildisId, filename);
+}
+
+function truncateStoredName(filename: string): string {
+  return truncateKeepingPdfExtension(filename, 255);
 }
 
 function downloadOpts(config: Config): { timeoutMs: number; maxBytes: number } {
