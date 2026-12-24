@@ -9,6 +9,7 @@ import { signBody } from "../src/hmac";
 import type { IldisClient } from "../src/ildis";
 import { ingestEvent, type IngestDeps, type IngestFiles } from "../src/ingest";
 import type { IldisDocumentWrite } from "../src/map";
+import type { JenisMapper } from "../src/mapper";
 import { openStore, type Store } from "../src/store";
 import type { ForwarderEvent } from "../src/types";
 
@@ -33,6 +34,7 @@ type MemoryIldis = IldisClient & {
   lampiran: Lampiran[];
   calls: {
     findDocumentType: number;
+    findDocumentTypeById: number;
     findByJenisNomorTahun: number;
     insertDocument: number;
     updateDocument: number;
@@ -51,6 +53,7 @@ function baseConfig(overrides: Partial<Config> = {}): Config {
     allowedInstitutionIds: [42],
     allowedExternalInstitutionIds: ["27"],
     mappingDbPath: ":memory:",
+    mapperPath: "./mapper.json",
     ildisDb: { host: "127.0.0.1", port: 3306, user: "ildis", password: "pw", database: "ildis" },
     ildisDokumenDir: "/tmp/dokumen",
     ildisPublicDomain: "https://jdih.kemenkum.go.id",
@@ -109,6 +112,7 @@ function memoryIldis(options: { types?: { id: number; name: string; singkatan: s
   const lampiran: Lampiran[] = [];
   const calls = {
     findDocumentType: 0,
+    findDocumentTypeById: 0,
     findByJenisNomorTahun: 0,
     insertDocument: 0,
     updateDocument: 0,
@@ -133,6 +137,10 @@ function memoryIldis(options: { types?: { id: number; name: string; singkatan: s
       calls.findDocumentType += 1;
       const needle = jenis.toLowerCase();
       return types.find((type) => type.name.toLowerCase() === needle || type.singkatan.toLowerCase() === needle) ?? null;
+    },
+    async findDocumentTypeById(id: number) {
+      calls.findDocumentTypeById += 1;
+      return types.find((type) => type.id === id) ?? null;
     },
     async findByJenisNomorTahun(jenis: string, nomor: string, tahun: string) {
       calls.findByJenisNomorTahun += 1;
@@ -213,6 +221,18 @@ function ildisCallCount(ildis: MemoryIldis): number {
   return Object.values(ildis.calls).reduce((sum, count) => sum + count, 0);
 }
 
+function memoryMapper(entries: Record<string, number> = { "Peraturan Menteri": 7, "Peraturan & Menteri": 7 }): JenisMapper {
+  const byJenis = new Map(Object.entries(entries).map(([jenis, id]) => [jenis.toLowerCase(), id]));
+  return {
+    resolve(jenis: string | undefined): number | null {
+      if (jenis === undefined) {
+        return null;
+      }
+      return byJenis.get(jenis.toLowerCase()) ?? null;
+    },
+  };
+}
+
 describe("ingestEvent", () => {
   let store: Store | undefined;
   let dir: string | undefined;
@@ -244,6 +264,7 @@ describe("ingestEvent", () => {
       store: resolvedStore,
       ildis: resolvedIldis,
       files: resolvedFiles,
+      mapper: overrides.mapper ?? memoryMapper(),
       config: overrides.config ?? baseConfig({ ildisDokumenDir: dir ?? "/tmp/dokumen" }),
     };
   }
@@ -376,6 +397,49 @@ describe("ingestEvent", () => {
     await expect(ingestEvent(event, ingestDeps)).rejects.toThrow();
     expect(ingestDeps.store.getProcessed("evt-1")).toBeNull();
     expect(ingestDeps.store.getMappedIldisId(98765)).toBeNull();
+  });
+
+  test("maps Peraturan Menteri through mapper id 25", async () => {
+    const ildis = memoryIldis({
+      types: [{ id: 25, name: "PERATURAN MENTERI", singkatan: "PERMEN" }],
+    });
+    const ingestDeps = deps({
+      ildis,
+      mapper: memoryMapper({ "Peraturan Menteri": 25 }),
+    });
+
+    const outcome = await ingestEvent(baseEvent(), ingestDeps);
+
+    expect(outcome).toBe("ingested");
+    expect(ildis.documents[0]?.row.dokumen_type_id).toBe(25);
+    expect(ildis.documents[0]?.row.jenis_peraturan).toBe("PERATURAN MENTERI");
+    expect(ildis.documents[0]?.row.singkatan_jenis).toBe("PERMEN");
+    expect(ildis.documents[0]?.row.slug).toBe("permen-12-2026");
+  });
+
+  test("unmapped jenis throws and does not mark processed", async () => {
+    const ildis = memoryIldis();
+    const ingestDeps = deps({
+      ildis,
+      mapper: memoryMapper({}),
+      config: baseConfig({ allowedJenis: ["Peraturan Menteri"] }),
+    });
+
+    await expect(ingestEvent(baseEvent(), ingestDeps)).rejects.toThrow("missing mapper entry for jenis Peraturan Menteri");
+    expect(ildis.calls.insertDocument).toBe(0);
+    expect(ingestDeps.store.getProcessed("evt-1")).toBeNull();
+  });
+
+  test("missing ILDIS id throws and does not mark processed", async () => {
+    const ildis = memoryIldis({ types: [] });
+    const ingestDeps = deps({
+      ildis,
+      mapper: memoryMapper({ "Peraturan Menteri": 25 }),
+    });
+
+    await expect(ingestEvent(baseEvent(), ingestDeps)).rejects.toThrow("missing document_type for id 25");
+    expect(ildis.calls.insertDocument).toBe(0);
+    expect(ingestDeps.store.getProcessed("evt-1")).toBeNull();
   });
 
   test("missing document_type throws and does not mark processed", async () => {
@@ -568,6 +632,7 @@ describe("webhook ingest route", () => {
         store,
         ildis,
         files,
+        mapper: memoryMapper(),
       }),
     };
   }

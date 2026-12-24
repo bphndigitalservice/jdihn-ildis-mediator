@@ -3,6 +3,7 @@ import { loadConfig, type Config } from "./config";
 import { verifySignature } from "./hmac";
 import type { IldisClient } from "./ildis";
 import { defaultIngestFiles, ingestEvent, type IngestFiles } from "./ingest";
+import { loadJenisMapper, type JenisMapper } from "./mapper";
 import type { Store } from "./store";
 import type { ForwarderEvent } from "./types";
 
@@ -10,10 +11,11 @@ export type AppOptions = Partial<Config> & {
   store?: Store;
   ildis?: IldisClient;
   files?: IngestFiles;
+  mapper?: JenisMapper;
 };
 
 export function createApp(options?: AppOptions): Hono {
-  const { store, ildis, files, ...overrides } = options ?? {};
+  const { store, ildis, files, mapper, ...overrides } = options ?? {};
   const config: Config = { ...loadConfig(), ...overrides };
   const app = new Hono();
 
@@ -48,6 +50,7 @@ export function createApp(options?: AppOptions): Hono {
         store,
         ildis,
         files: files ?? defaultIngestFiles,
+        mapper: mapper ?? loadJenisMapper(config.mapperPath),
         config,
       });
       return c.json({ outcome }, 200);

@@ -1,6 +1,7 @@
 import { createApp } from "./app";
 import { assertProductionConfig, loadConfig } from "./config";
 import { createIldisClient } from "./ildis";
+import { loadJenisMapper } from "./mapper";
 import { openStore } from "./store";
 
 const config = loadConfig();
@@ -19,9 +20,17 @@ function startServer(): void {
     process.exit(1);
   }
 
+  let mapper;
+  try {
+    mapper = loadJenisMapper(config.mapperPath);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+
   const store = openStore(config.mappingDbPath);
   const ildis = createIldisClient(config);
-  const app = createApp({ ...config, store, ildis });
+  const app = createApp({ ...config, store, ildis, mapper });
 
   Bun.serve({
     port: config.port,

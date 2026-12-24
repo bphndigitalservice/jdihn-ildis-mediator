@@ -11,6 +11,11 @@ describe("loadConfig", () => {
     expect(config.allowedJenis).toEqual(["Peraturan Menteri"]);
     expect(config.downloadMaxBytes).toBe(50 * 1024 * 1024);
     expect(config.downloadTimeoutMs).toBe(15000);
+    expect(config.mapperPath).toBe("./mapper.json");
+  });
+
+  test("reads MAPPER_PATH", () => {
+    expect(loadConfig({ MAPPER_PATH: "/config/mapper.json" }).mapperPath).toBe("/config/mapper.json");
   });
 
   test("parses comma-separated allow lists, trimming and dropping empties", () => {

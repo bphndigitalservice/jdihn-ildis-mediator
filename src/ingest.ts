@@ -3,6 +3,7 @@ import { downloadPdf, storedFilename, truncateKeepingPdfExtension, writeDokumenF
 import { shouldIngest } from "./filter";
 import type { IldisClient } from "./ildis";
 import { mapDocument } from "./map";
+import type { JenisMapper } from "./mapper";
 import type { Store } from "./store";
 import type { ForwarderEvent } from "./types";
 
@@ -16,6 +17,7 @@ export type IngestDeps = {
   store: Store;
   ildis: IldisClient;
   files: IngestFiles;
+  mapper: JenisMapper;
   config: Config;
 };
 
@@ -48,9 +50,13 @@ async function ingestEventExclusive(
   }
 
   const jenis = event.document.jenis ?? "";
-  const type = await deps.ildis.findDocumentType(jenis);
+  const mappedId = deps.mapper.resolve(event.document.jenis);
+  if (mappedId === null) {
+    throw new Error(`missing mapper entry for jenis ${jenis}`);
+  }
+  const type = await deps.ildis.findDocumentTypeById(mappedId);
   if (type === null) {
-    throw new Error(`missing document_type for jenis ${jenis}`);
+    throw new Error(`missing document_type for id ${mappedId}`);
   }
 
   const mapped = mapDocument(event, type);

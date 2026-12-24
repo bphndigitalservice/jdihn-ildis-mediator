@@ -8,6 +8,7 @@ export type Config = {
   allowedInstitutionIds: number[];
   allowedExternalInstitutionIds: string[];
   mappingDbPath: string;
+  mapperPath: string;
   ildisDb: { host: string; port: number; user: string; password: string; database: string };
   ildisDokumenDir: string;
   ildisPublicDomain: string;
@@ -32,6 +33,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       .filter((id) => Number.isInteger(id)),
     allowedExternalInstitutionIds: parseCsv(env.ALLOWED_EXTERNAL_INSTITUTION_IDS),
     mappingDbPath: env.MAPPING_DB_PATH ?? "",
+    mapperPath: env.MAPPER_PATH === undefined || env.MAPPER_PATH.trim() === "" ? "./mapper.json" : env.MAPPER_PATH,
     ildisDb: {
       host: env.ILDIS_DB_HOST ?? "",
       port: parsePositiveInt(env.ILDIS_DB_PORT, DEFAULT_ILDIS_DB_PORT),

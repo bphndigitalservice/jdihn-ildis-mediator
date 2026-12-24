@@ -8,6 +8,9 @@ const unusedIldis: IldisClient = {
   async findDocumentType() {
     throw new Error("ildis should not be called");
   },
+  async findDocumentTypeById() {
+    throw new Error("ildis should not be called");
+  },
   async findByJenisNomorTahun() {
     throw new Error("ildis should not be called");
   },
