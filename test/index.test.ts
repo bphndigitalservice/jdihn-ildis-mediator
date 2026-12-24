@@ -29,4 +29,21 @@ describe("production entry", () => {
     expect(exited).not.toBe(0);
     expect(stderr).toContain("WEBHOOK_SECRET is required");
   });
+
+  test("healthcheck exits non-zero when the server is down", async () => {
+    const proc = Bun.spawn({
+      cmd: ["/opt/homebrew/bin/bun", "run", "src/index.ts", "--healthcheck"],
+      cwd: repoRoot,
+      env: {
+        ...process.env,
+        WEBHOOK_SECRET: "",
+        PORT: "18789",
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+
+    const exited = await proc.exited;
+    expect(exited).not.toBe(0);
+  });
 });

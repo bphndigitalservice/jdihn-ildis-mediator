@@ -4,20 +4,38 @@ import { createIldisClient } from "./ildis";
 import { openStore } from "./store";
 
 const config = loadConfig();
-try {
-  assertProductionConfig(config);
-} catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exit(1);
+
+if (Bun.argv.includes("--healthcheck")) {
+  await runHealthcheck(config.port);
+} else {
+  startServer();
 }
 
-const store = openStore(config.mappingDbPath);
-const ildis = createIldisClient(config);
-const app = createApp({ ...config, store, ildis });
+function startServer(): void {
+  try {
+    assertProductionConfig(config);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
 
-Bun.serve({
-  port: config.port,
-  fetch: app.fetch,
-});
+  const store = openStore(config.mappingDbPath);
+  const ildis = createIldisClient(config);
+  const app = createApp({ ...config, store, ildis });
 
-console.log(`Listening on http://localhost:${config.port}`);
+  Bun.serve({
+    port: config.port,
+    fetch: app.fetch,
+  });
+
+  console.log(`Listening on http://localhost:${config.port}`);
+}
+
+async function runHealthcheck(port: number): Promise<void> {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/health`);
+    process.exit(response.ok ? 0 : 1);
+  } catch {
+    process.exit(1);
+  }
+}

@@ -24,7 +24,7 @@ bun run compile
 
 ## Docker
 
-The image builds that AOT executable, then runs it on Debian slim.
+The image builds that AOT executable, then runs it on distroless as uid `10001` with a read-only root filesystem.
 
 ```bash
 cp .env.example .env
@@ -34,7 +34,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Compose mounts `ILDIS_DOKUMEN_DIR` from the host and keeps the mapping SQLite file in the `mapping-data` volume. The container user is uid `10001`; that user must be able to write the dokumen directory.
+Compose mounts `ILDIS_DOKUMEN_DIR` from the host and keeps the mapping SQLite file in the `mapping-data` volume. The container user is uid `10001`; that user must be able to write the dokumen directory. Secrets can be supplied as `WEBHOOK_SECRET` / `ILDIS_DB_PASSWORD` or as files through `WEBHOOK_SECRET_FILE` / `ILDIS_DB_PASSWORD_FILE`.
 
 - `GET /health` — process is up. When the mapping store is open, health also runs `SELECT 1` on SQLite and returns 503 if the mapping DB is unreachable.
 - `POST /webhooks/jdihn` — HMAC-SHA256 of the raw body in `X-JDIHN-Signature` (`sha256=<hex>`), using `WEBHOOK_SECRET` (same value as the hub `FORWARDER_WEBHOOK_SECRET`). `WEBHOOK_SECRET` is required; the production process refuses to start when it is empty.
@@ -46,13 +46,13 @@ Copy `.env.example` and fill in real values. Do not commit `.env`.
 | Variable | Purpose |
 |---|---|
 | `PORT` | HTTP listen port. Default `8787`. |
-| `WEBHOOK_SECRET` | Shared HMAC secret with the hub. Required and must be non-empty. |
+| `WEBHOOK_SECRET` / `WEBHOOK_SECRET_FILE` | Shared HMAC secret with the hub. Required and must be non-empty. A file path is preferred in containers. |
 | `ALLOWED_SOURCE_NAMES` | Comma-separated Integration Project `source_name` values. |
 | `ALLOWED_JENIS` | Comma-separated mapped `jenis` values, case-insensitive. Default `Peraturan Menteri`. |
 | `ALLOWED_INSTITUTION_IDS` | Comma-separated JDIHN `institution_id` values. |
 | `ALLOWED_EXTERNAL_INSTITUTION_IDS` | Comma-separated partner `external_institution_id` values. |
 | `MAPPING_DB_PATH` | SQLite file for processed events and JDIHN → ILDIS id mapping. |
-| `ILDIS_DB_HOST` / `ILDIS_DB_PORT` / `ILDIS_DB_USER` / `ILDIS_DB_PASSWORD` / `ILDIS_DB_NAME` | ILDIS MySQL connection. Default port `3306`. |
+| `ILDIS_DB_HOST` / `ILDIS_DB_PORT` / `ILDIS_DB_USER` / `ILDIS_DB_PASSWORD` / `ILDIS_DB_PASSWORD_FILE` / `ILDIS_DB_NAME` | ILDIS MySQL connection. Default port `3306`. A password file is preferred in containers. |
 | `ILDIS_DOKUMEN_DIR` | Writable ILDIS `common/dokumen` directory. Production is typically `/mnt/data/ildis/common/dokumen`. |
 | `ILDIS_PUBLIC_DOMAIN` | Public origin used in lampiran URLs, for example `https://jdih.kemenkum.go.id`. |
 

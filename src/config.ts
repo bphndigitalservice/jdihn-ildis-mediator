@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 export type Config = {
   port: number;
   webhookSecret: string;
@@ -22,7 +24,7 @@ const DEFAULT_DOWNLOAD_MAX_BYTES = 50 * 1024 * 1024;
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   return {
     port: parsePositiveInt(env.PORT, DEFAULT_PORT),
-    webhookSecret: env.WEBHOOK_SECRET ?? "",
+    webhookSecret: readSecret(env, "WEBHOOK_SECRET"),
     allowedSourceNames: parseCsv(env.ALLOWED_SOURCE_NAMES),
     allowedJenis: env.ALLOWED_JENIS === undefined ? [...DEFAULT_ALLOWED_JENIS] : parseCsv(env.ALLOWED_JENIS),
     allowedInstitutionIds: parseCsv(env.ALLOWED_INSTITUTION_IDS)
@@ -34,7 +36,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       host: env.ILDIS_DB_HOST ?? "",
       port: parsePositiveInt(env.ILDIS_DB_PORT, DEFAULT_ILDIS_DB_PORT),
       user: env.ILDIS_DB_USER ?? "",
-      password: env.ILDIS_DB_PASSWORD ?? "",
+      password: readSecret(env, "ILDIS_DB_PASSWORD"),
       database: env.ILDIS_DB_NAME ?? "",
     },
     ildisDokumenDir: env.ILDIS_DOKUMEN_DIR ?? "",
@@ -58,6 +60,14 @@ export function assertProductionConfig(config: Config): void {
   if (config.webhookSecret.trim() === "") {
     throw new Error("WEBHOOK_SECRET is required");
   }
+}
+
+function readSecret(env: Record<string, string | undefined>, name: string): string {
+  const filePath = env[`${name}_FILE`];
+  if (filePath !== undefined && filePath.trim() !== "") {
+    return readFileSync(filePath, "utf8").trim();
+  }
+  return env[name] ?? "";
 }
 
 function parsePositiveInt(value: string | undefined, fallback: number): number {

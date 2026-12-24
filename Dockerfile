@@ -16,29 +16,31 @@ RUN bun compile ./src/index.ts \
   --outfile /out/jdihn-ildis-forwarder \
   --minify \
   --sourcemap=none \
-  --compile-autoload-dotenv
+  --compile-autoload-dotenv \
+  && chmod 555 /out/jdihn-ildis-forwarder
 
-FROM debian:bookworm-slim AS runtime
+FROM debian:bookworm-slim AS layout
+RUN mkdir -p /data /ildis/common/dokumen /home/forwarder \
+  && chown -R 10001:10001 /data /ildis/common/dokumen /home/forwarder
 
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates curl \
-  && rm -rf /var/lib/apt/lists/* \
-  && useradd --system --uid 10001 --create-home --home-dir /app --shell /usr/sbin/nologin forwarder \
-  && mkdir -p /data /ildis/common/dokumen \
-  && chown -R forwarder:forwarder /data /ildis/common/dokumen /app
+FROM gcr.io/distroless/base-debian12 AS runtime
 
-WORKDIR /app
-COPY --from=build /out/jdihn-ildis-forwarder /app/jdihn-ildis-forwarder
+COPY --from=layout --chown=10001:10001 /data /data
+COPY --from=layout --chown=10001:10001 /ildis/common/dokumen /ildis/common/dokumen
+COPY --from=layout --chown=10001:10001 /home/forwarder /home/forwarder
+COPY --from=build --chown=10001:10001 /out/jdihn-ildis-forwarder /jdihn-ildis-forwarder
 
-USER forwarder
+USER 10001:10001
+WORKDIR /home/forwarder
 
 ENV PORT=8787 \
+    HOME=/home/forwarder \
     MAPPING_DB_PATH=/data/mapping.sqlite \
     ILDIS_DOKUMEN_DIR=/ildis/common/dokumen
 
 EXPOSE 8787
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD curl -fsS "http://127.0.0.1:${PORT}/health" || exit 1
+  CMD ["/jdihn-ildis-forwarder", "--healthcheck"]
 
-CMD ["/app/jdihn-ildis-forwarder"]
+ENTRYPOINT ["/jdihn-ildis-forwarder"]

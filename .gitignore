@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .env
+.secrets/
 *.sqlite
 *.sqlite-journal
 *.db

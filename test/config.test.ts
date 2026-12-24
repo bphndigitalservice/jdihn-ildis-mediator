@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { assertProductionConfig, loadConfig } from "../src/config";
 
 describe("loadConfig", () => {
@@ -48,6 +51,24 @@ describe("loadConfig", () => {
     });
     expect(config.ildisDokumenDir).toBe("/mnt/data/ildis/common/dokumen");
     expect(config.ildisPublicDomain).toBe("https://jdih.kemenkum.go.id");
+  });
+
+  test("reads webhook and database secrets from files", () => {
+    const dir = mkdtempSync(join(tmpdir(), "forwarder-secrets-"));
+    const webhookFile = join(dir, "webhook_secret");
+    const passwordFile = join(dir, "ildis_db_password");
+    writeFileSync(webhookFile, " file-secret \n");
+    writeFileSync(passwordFile, " file-password \n");
+
+    const config = loadConfig({
+      WEBHOOK_SECRET: "env-secret",
+      WEBHOOK_SECRET_FILE: webhookFile,
+      ILDIS_DB_PASSWORD: "env-password",
+      ILDIS_DB_PASSWORD_FILE: passwordFile,
+    });
+
+    expect(config.webhookSecret).toBe("file-secret");
+    expect(config.ildisDb.password).toBe("file-password");
   });
 
   test("assertProductionConfig rejects an empty webhook secret", () => {

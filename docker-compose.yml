@@ -3,6 +3,14 @@ services:
     build: .
     image: jdihn-ildis-forwarder
     restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     env_file:
       - path: .env
         required: false
@@ -18,7 +26,7 @@ services:
       - mapping-data:/data
       - ${ILDIS_DOKUMEN_DIR:?Set ILDIS_DOKUMEN_DIR in .env to the host dokumen directory}:/ildis/common/dokumen
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:${PORT:-8787}/health"]
+      test: ["CMD", "/jdihn-ildis-forwarder", "--healthcheck"]
       interval: 30s
       timeout: 3s
       retries: 3
