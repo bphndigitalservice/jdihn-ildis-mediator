@@ -2,11 +2,11 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { downloadPdf, storedFilename, writeDokumenFile } from "../src/files";
+import { createDokumenCopy } from "../src/files";
 
 const PDF_BYTES = new TextEncoder().encode("%PDF-1.4\n%fixture\n");
 const HTML_BYTES = new TextEncoder().encode("<html>not a pdf</html>");
-const DOWNLOAD_OPTS = { timeoutMs: 2000, maxBytes: 50 * 1024 * 1024, allowPrivateHosts: true };
+const PUBLIC_DOMAIN = "https://jdih.kemenkum.go.id";
 
 let server: ReturnType<typeof Bun.serve>;
 let baseUrl: string;
@@ -44,48 +44,126 @@ afterAll(() => {
   server.stop(true);
 });
 
-describe("downloadPdf", () => {
-  test("PDF magic accepted", async () => {
-    const bytes = await downloadPdf(`${baseUrl}/ok.pdf`, DOWNLOAD_OPTS);
-    expect(bytes).toEqual(PDF_BYTES);
-    expect(new TextDecoder().decode(bytes.subarray(0, 4))).toBe("%PDF");
+async function withTempDir(fn: (dir: string) => Promise<void>): Promise<void> {
+  const dir = await mkdtemp(join(tmpdir(), "ildis-dokumen-"));
+  try {
+    await fn(dir);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+function testCopy(
+  dir: string,
+  overrides: {
+    timeoutMs?: number;
+    maxBytes?: number;
+    allowPrivateHosts?: boolean;
+    fetch?: typeof fetch;
+  } = {},
+) {
+  return createDokumenCopy({
+    dokumenDir: dir,
+    publicDomain: PUBLIC_DOMAIN,
+    timeoutMs: overrides.timeoutMs ?? 2000,
+    maxBytes: overrides.maxBytes ?? 50 * 1024 * 1024,
+    allowPrivateHosts: overrides.allowPrivateHosts ?? true,
+    fetch: overrides.fetch,
+  });
+}
+
+describe("dokumen copy", () => {
+  test("stores a PDF and returns the filename and public URL", async () => {
+    await withTempDir(async (dir) => {
+      const copy = testCopy(dir);
+      const stored = await copy.store(42, `${baseUrl}/ok.pdf`, "file.pdf", "download.pdf");
+
+      expect(stored).toEqual({
+        filename: "42-file.pdf",
+        publicUrl: "https://jdih.kemenkum.go.id/common/dokumen/42-file.pdf",
+      });
+      expect(new Uint8Array(await readFile(join(dir, "42-file.pdf")))).toEqual(PDF_BYTES);
+    });
+  });
+
+  test("uses fallback when original is missing", async () => {
+    await withTempDir(async (dir) => {
+      const stored = await testCopy(dir).store(7, `${baseUrl}/ok.pdf`, undefined, "download.pdf");
+      expect(stored.filename).toBe("7-download.pdf");
+    });
+  });
+
+  test("drops directory segments so the name cannot escape the dokumen dir", async () => {
+    await withTempDir(async (dir) => {
+      const copy = testCopy(dir);
+      expect((await copy.store(9, `${baseUrl}/ok.pdf`, "../../etc/passwd", "download.pdf")).filename).toBe(
+        "9-passwd.pdf",
+      );
+      expect((await copy.store(9, `${baseUrl}/ok.pdf`, "nested\\..\\secret.pdf", "download.pdf")).filename).toBe(
+        "9-secret.pdf",
+      );
+      expect((await copy.store(9, `${baseUrl}/ok.pdf`, "/tmp/../file.pdf", "download.pdf")).filename).toBe(
+        "9-file.pdf",
+      );
+    });
+  });
+
+  test("keeps the stored name within 255 characters and ending with .pdf", async () => {
+    await withTempDir(async (dir) => {
+      const stored = await testCopy(dir).store(123, `${baseUrl}/ok.pdf`, `${"a".repeat(300)}.pdf`, "download.pdf");
+      expect(stored.filename.startsWith("123-")).toBe(true);
+      expect(stored.filename.length).toBeLessThanOrEqual(255);
+      expect(stored.filename.endsWith(".pdf")).toBe(true);
+    });
+  });
+
+  test("partner name without extension gets .pdf", async () => {
+    await withTempDir(async (dir) => {
+      const stored = await testCopy(dir).store(42, `${baseUrl}/ok.pdf`, "peraturan-menteri", "download.pdf");
+      expect(stored.filename).toBe("42-peraturan-menteri.pdf");
+    });
   });
 
   test("rejects non-pdf download", async () => {
-    await expect(downloadPdf(`${baseUrl}/html`, DOWNLOAD_OPTS)).rejects.toThrow();
+    await withTempDir(async (dir) => {
+      await expect(testCopy(dir).store(1, `${baseUrl}/html`, "file.pdf", "download.pdf")).rejects.toThrow();
+    });
   });
 
   test("throws when status is not 2xx", async () => {
-    await expect(downloadPdf(`${baseUrl}/missing`, DOWNLOAD_OPTS)).rejects.toThrow();
+    await withTempDir(async (dir) => {
+      await expect(testCopy(dir).store(1, `${baseUrl}/missing`, "file.pdf", "download.pdf")).rejects.toThrow();
+    });
   });
 
   test("throws when body exceeds maxBytes", async () => {
-    await expect(
-      downloadPdf(`${baseUrl}/huge.pdf`, { timeoutMs: 2000, maxBytes: 16, allowPrivateHosts: true }),
-    ).rejects.toThrow();
+    await withTempDir(async (dir) => {
+      await expect(
+        testCopy(dir, { maxBytes: 16 }).store(1, `${baseUrl}/huge.pdf`, "file.pdf", "download.pdf"),
+      ).rejects.toThrow();
+    });
   });
 
   test("throws when download exceeds timeoutMs", async () => {
-    await expect(
-      downloadPdf(`${baseUrl}/slow.pdf`, {
-        timeoutMs: 50,
-        maxBytes: 50 * 1024 * 1024,
-        allowPrivateHosts: true,
-      }),
-    ).rejects.toThrow();
+    await withTempDir(async (dir) => {
+      await expect(
+        testCopy(dir, { timeoutMs: 50 }).store(1, `${baseUrl}/slow.pdf`, "file.pdf", "download.pdf"),
+      ).rejects.toThrow();
+    });
   });
 
   test("file URL rejected", async () => {
-    await expect(
-      downloadPdf("file:///tmp/secret.pdf", { timeoutMs: 2000, maxBytes: 50 * 1024 * 1024 }),
-    ).rejects.toThrow();
+    await withTempDir(async (dir) => {
+      await expect(
+        testCopy(dir, { allowPrivateHosts: false }).store(1, "file:///tmp/secret.pdf", "file.pdf", "download.pdf"),
+      ).rejects.toThrow();
+    });
   });
 
   test("redirect to a private or loopback host is rejected under production rules", async () => {
-    await expect(
-      downloadPdf("https://partner.example/file.pdf", {
-        timeoutMs: 2000,
-        maxBytes: 50 * 1024 * 1024,
+    await withTempDir(async (dir) => {
+      const copy = testCopy(dir, {
+        allowPrivateHosts: false,
         fetch: async (input) => {
           const url = String(input);
           if (url === "https://partner.example/file.pdf") {
@@ -96,70 +174,16 @@ describe("downloadPdf", () => {
           }
           throw new Error(`unexpected fetch of ${url}`);
         },
-      }),
-    ).rejects.toThrow();
+      });
+      await expect(copy.store(1, "https://partner.example/file.pdf", "file.pdf", "download.pdf")).rejects.toThrow();
+    });
   });
 
   test("production rules reject loopback hosts", async () => {
-    await expect(
-      downloadPdf(`${baseUrl}/ok.pdf`, { timeoutMs: 2000, maxBytes: 50 * 1024 * 1024 }),
-    ).rejects.toThrow();
-  });
-});
-
-describe("storedFilename", () => {
-  test("uses ildis id and original filename", () => {
-    expect(storedFilename(42, "file.pdf", "download.pdf")).toBe("42-file.pdf");
-  });
-
-  test("uses fallback when original is missing", () => {
-    expect(storedFilename(7, undefined, "download.pdf")).toBe("7-download.pdf");
-  });
-
-  test("drops directory segments so the name cannot escape the dokumen dir", () => {
-    expect(storedFilename(9, "../../etc/passwd", "download.pdf")).toBe("9-passwd.pdf");
-    expect(storedFilename(9, "nested\\..\\secret.pdf", "download.pdf")).toBe("9-secret.pdf");
-    expect(storedFilename(9, "/tmp/../file.pdf", "download.pdf")).toBe("9-file.pdf");
-  });
-
-  test("keeps the stored name within 255 characters", () => {
-    const longName = `${"a".repeat(300)}.pdf`;
-    const stored = storedFilename(123, longName, "download.pdf");
-    expect(stored.startsWith("123-")).toBe(true);
-    expect(stored.length).toBeLessThanOrEqual(255);
-    expect(stored.endsWith(".pdf")).toBe(true);
-  });
-
-  test("partner name without extension gets .pdf", () => {
-    expect(storedFilename(42, "peraturan-menteri", "download.pdf")).toBe("42-peraturan-menteri.pdf");
-  });
-
-  test("truncation of a long name still ends with .pdf", () => {
-    const stored = storedFilename(8, "b".repeat(400), "download.pdf");
-    expect(stored.length).toBeLessThanOrEqual(255);
-    expect(stored.endsWith(".pdf")).toBe(true);
-  });
-});
-
-describe("writeDokumenFile", () => {
-  test("writes bytes to dir/filename", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "ildis-dokumen-"));
-    try {
-      const filename = storedFilename(11, "file.pdf", "download.pdf");
-      await writeDokumenFile(dir, filename, PDF_BYTES);
-      const written = await readFile(join(dir, filename));
-      expect(new Uint8Array(written)).toEqual(PDF_BYTES);
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("rejects a filename that would escape dir", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "ildis-dokumen-"));
-    try {
-      await expect(writeDokumenFile(dir, "../escape.pdf", PDF_BYTES)).rejects.toThrow();
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+    await withTempDir(async (dir) => {
+      await expect(
+        testCopy(dir, { allowPrivateHosts: false }).store(1, `${baseUrl}/ok.pdf`, "file.pdf", "download.pdf"),
+      ).rejects.toThrow();
+    });
   });
 });

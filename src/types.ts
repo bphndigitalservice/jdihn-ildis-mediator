@@ -1,3 +1,9 @@
+export type LiveJenis = {
+  id: number;
+  name: string;
+  singkatan: string;
+};
+
 export type ForwarderEvent = {
   event_id: string;
   action: "insert" | "update";

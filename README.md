@@ -23,7 +23,7 @@ Confirm the process is up:
 curl -fsS http://127.0.0.1:8787/health
 ```
 
-`GET /health` returns ok when the process is listening. When the mapping store is open, health also runs `SELECT 1` on SQLite and returns 503 if the mapping DB is unreachable.
+`GET /health` always runs `SELECT 1` on the mapping SQLite store. It returns ok when that store is reachable and 503 when the mapping DB is unreachable.
 
 `POST /webhooks/jdihn` expects HMAC-SHA256 of the raw body in `X-JDIHN-Signature` (`sha256=<hex>`). The production process refuses to start when `WEBHOOK_SECRET` is empty or when the mapper file cannot be loaded.
 

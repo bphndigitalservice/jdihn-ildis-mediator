@@ -1,8 +1,41 @@
 import { readFileSync } from "node:fs";
+import type { LiveJenis } from "./types";
+
+export type { LiveJenis };
 
 export type JenisMapper = {
   resolve(jenis: string | undefined): number | null;
 };
+
+export type JenisResolution = {
+  resolve(
+    jenis: string | undefined,
+  ): Promise<{ outcome: "filtered" } | { outcome: "resolved"; type: LiveJenis }>;
+};
+
+export function createJenisResolution(options: {
+  allowedJenis: string[];
+  mapper: JenisMapper;
+  findDocumentTypeById(id: number): Promise<LiveJenis | null>;
+}): JenisResolution {
+  const allowed = new Set(options.allowedJenis.map((entry) => entry.toLowerCase()));
+  return {
+    async resolve(jenis) {
+      if (jenis === undefined || !allowed.has(jenis.toLowerCase())) {
+        return { outcome: "filtered" };
+      }
+      const mappedId = options.mapper.resolve(jenis);
+      if (mappedId === null) {
+        throw new Error(`missing mapper entry for jenis ${jenis}`);
+      }
+      const type = await options.findDocumentTypeById(mappedId);
+      if (type === null) {
+        throw new Error(`missing document_type for id ${mappedId}`);
+      }
+      return { outcome: "resolved", type };
+    },
+  };
+}
 
 export function loadJenisMapper(path: string): JenisMapper {
   const parsed = parseMapperFile(path);

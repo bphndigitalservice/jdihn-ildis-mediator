@@ -1,18 +1,20 @@
 import mysql from "mysql2/promise";
 import type { Config } from "./config";
-import { truncateKeepingPdfExtension } from "./files";
 import type { IldisDocumentWrite } from "./map";
+import type { LiveJenis } from "./types";
 
 export type QueryFn = (sql: string, params?: unknown[]) => Promise<unknown>;
 
-export type IldisClient = {
-  findDocumentType(jenis: string): Promise<{ id: number; name: string; singkatan: string } | null>;
-  findDocumentTypeById(id: number): Promise<{ id: number; name: string; singkatan: string } | null>;
+export type IldisDocumentWriter = {
   findByJenisNomorTahun(jenis: string, nomor: string, tahun: string): Promise<number[]>;
   insertDocument(row: IldisDocumentWrite): Promise<number>;
   updateDocument(id: number, row: IldisDocumentWrite): Promise<void>;
   upsertLampiran(ildisId: number, filename: string, publicUrl: string, judul: string): Promise<void>;
   setAbstrakFilename(ildisId: number, filename: string): Promise<void>;
+};
+
+export type IldisClient = IldisDocumentWriter & {
+  findDocumentTypeById(id: number): Promise<LiveJenis | null>;
 };
 
 const LAMPIRAN_VARCHAR_MAX = 255;
@@ -56,28 +58,6 @@ export function createIldisClient(config: Config): IldisClient {
 
 export function createIldisClientFromQuery(query: QueryFn): IldisClient {
   return {
-    async findDocumentType(jenis: string) {
-      const rows = asRows(
-        await query(
-          `SELECT id, name, singkatan
-           FROM document_type
-           WHERE LOWER(name) = LOWER(?) OR LOWER(singkatan) = LOWER(?)
-           ORDER BY id ASC
-           LIMIT 1`,
-          [jenis, jenis],
-        ),
-      );
-      const row = rows[0];
-      if (row === undefined) {
-        return null;
-      }
-      return {
-        id: Number(row.id),
-        name: String(row.name ?? ""),
-        singkatan: String(row.singkatan ?? ""),
-      };
-    },
-
     async findDocumentTypeById(id: number) {
       const rows = asRows(
         await query(
@@ -151,7 +131,6 @@ export function createIldisClientFromQuery(query: QueryFn): IldisClient {
     },
 
     async upsertLampiran(ildisId: number, filename: string, publicUrl: string, judul: string) {
-      const storedFilename = truncateKeepingPdfExtension(filename, LAMPIRAN_VARCHAR_MAX);
       const storedUrl = truncateVarchar(publicUrl);
       const storedJudul = truncateVarchar(judul);
       const existing = asRows(
@@ -166,7 +145,7 @@ export function createIldisClientFromQuery(query: QueryFn): IldisClient {
           `INSERT INTO data_lampiran (
              id_dokumen, judul_lampiran, url_lampiran, dokumen_lampiran, status, integrasi, created_at, updated_at
            ) VALUES (?, ?, ?, ?, 1, 1, NOW(), NOW())`,
-          [ildisId, storedJudul, storedUrl, storedFilename],
+          [ildisId, storedJudul, storedUrl, filename],
         );
         return;
       }
@@ -180,7 +159,7 @@ export function createIldisClientFromQuery(query: QueryFn): IldisClient {
              integrasi = 1,
              updated_at = NOW()
          WHERE id = ?`,
-        [storedJudul, storedUrl, storedFilename, Number(current.id)],
+        [storedJudul, storedUrl, filename, Number(current.id)],
       );
     },
 

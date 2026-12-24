@@ -1,4 +1,4 @@
-import type { ForwarderEvent } from "./types";
+import type { ForwarderEvent, LiveJenis } from "./types";
 
 export type IldisDocumentWrite = {
   judul: string;
@@ -24,7 +24,7 @@ export type IldisDocumentWrite = {
 
 const SLUG_MAX_LENGTH = 60;
 
-export function htmlEntities(value: string): string {
+function htmlEntities(value: string): string {
   return value
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;")
@@ -33,7 +33,7 @@ export function htmlEntities(value: string): string {
     .replaceAll(">", "&gt;");
 }
 
-export function peraturanSlug(singkatan: string, nomor: string, tahun: string): string {
+function peraturanSlug(singkatan: string, nomor: string, tahun: string): string {
   const slug = `${singkatan}-${nomor}-${tahun}`
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -48,7 +48,7 @@ export function peraturanSlug(singkatan: string, nomor: string, tahun: string): 
 
 export function mapDocument(
   event: ForwarderEvent,
-  type: { id: number; name: string; singkatan: string },
+  type: LiveJenis,
 ): IldisDocumentWrite {
   const document = event.document;
   const nomor = asString(document.noPeraturan);

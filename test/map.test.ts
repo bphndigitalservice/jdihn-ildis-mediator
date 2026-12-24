@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { htmlEntities, mapDocument, peraturanSlug } from "../src/map";
+import { mapDocument } from "../src/map";
 import type { ForwarderEvent } from "../src/types";
 
 const resolvedType = { id: 7, name: "Peraturan Menteri", singkatan: "Permen" };
@@ -31,29 +31,6 @@ function baseEvent(document: ForwarderEvent["document"] = {}): ForwarderEvent {
     },
   };
 }
-
-describe("htmlEntities", () => {
-  test("encodes ampersand as &amp;", () => {
-    expect(htmlEntities("A & B")).toBe("A &amp; B");
-  });
-
-  test("encodes quotes and angle brackets like PHP htmlentities", () => {
-    expect(htmlEntities(`a&b"c'd<e>f`)).toBe("a&amp;b&quot;c&#039;d&lt;e&gt;f");
-  });
-});
-
-describe("peraturanSlug", () => {
-  test("builds permen-12-2026 from singkatan nomor tahun", () => {
-    expect(peraturanSlug("Permen", "12", "2026")).toBe("permen-12-2026");
-  });
-
-  test("lowercases, replaces non-alnum, trims dashes, and caps at 60", () => {
-    expect(peraturanSlug("Per.Men", "12/A", "2026")).toBe("per-men-12-a-2026");
-    const long = peraturanSlug("x".repeat(40), "y".repeat(40), "2026");
-    expect(long.length).toBeLessThanOrEqual(60);
-    expect(long.endsWith("-")).toBe(false);
-  });
-});
 
 describe("mapDocument", () => {
   test("maps hub fields onto ildis peraturan columns and publishes", () => {
@@ -101,5 +78,25 @@ describe("mapDocument", () => {
     expect(mapped.tempat_terbit).toBe("Jakarta &amp; Bandung");
     expect(mapped.sumber).toBe("BN &amp; LN");
     expect(mapped.singkatan_jenis).toBe("Permen");
+  });
+
+  test("builds slug from live singkatan, nomor, and tahun", () => {
+    const mapped = mapDocument(
+      baseEvent({ noPeraturan: "12/A" }),
+      { id: 7, name: "Peraturan Menteri", singkatan: "Per.Men" },
+    );
+    expect(mapped.slug).toBe("per-men-12-a-2026");
+  });
+
+  test("caps slug at 60 characters", () => {
+    const mapped = mapDocument(
+      baseEvent({
+        noPeraturan: "y".repeat(40),
+        tahun_pengundangan: 2026,
+      }),
+      { id: 7, name: "Peraturan Menteri", singkatan: "x".repeat(40) },
+    );
+    expect(mapped.slug.length).toBeLessThanOrEqual(60);
+    expect(mapped.slug.endsWith("-")).toBe(false);
   });
 });

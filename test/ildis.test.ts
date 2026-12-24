@@ -56,19 +56,14 @@ describe("ildis writer", () => {
     expect(calls[0]?.params).toEqual([25]);
   });
 
-  test("resolves document type by name", async () => {
-    const { query, calls } = recordingQuery(() => [
-      { id: 7, name: "Peraturan Menteri", singkatan: "Permen" },
-    ]);
+  test("returns null when document type id is missing", async () => {
+    const { query, calls } = recordingQuery(() => []);
     const client = createIldisClientFromQuery(query);
 
-    const found = await client.findDocumentType("Peraturan Menteri");
-
-    expect(found).toEqual({ id: 7, name: "Peraturan Menteri", singkatan: "Permen" });
-    expect(calls).toHaveLength(1);
+    await expect(client.findDocumentTypeById(99)).resolves.toBeNull();
     expect(calls[0]?.sql.toLowerCase()).toContain("document_type");
     expect(calls[0]?.sql).toContain("?");
-    expect(calls[0]?.params).toContain("Peraturan Menteri");
+    expect(calls[0]?.params).toEqual([99]);
   });
 
   test("duplicate ildis match uses lowest id", async () => {
@@ -83,26 +78,6 @@ describe("ildis writer", () => {
     expect(calls[0]?.sql.toLowerCase()).toContain("document");
     expect(calls[0]?.sql).toContain("?");
     expect(calls[0]?.params).toEqual(expect.arrayContaining(["Peraturan Menteri", "12", "2026"]));
-  });
-
-  test("findDocumentType matches singkatan case-insensitively and returns null when missing", async () => {
-    const { query, calls } = recordingQuery((sql, params) => {
-      const needle = String(params[0] ?? "").toLowerCase();
-      if (needle === "permen") {
-        return [{ id: 7, name: "Peraturan Menteri", singkatan: "Permen" }];
-      }
-      return [];
-    });
-    const client = createIldisClientFromQuery(query);
-
-    await expect(client.findDocumentType("PERMEN")).resolves.toEqual({
-      id: 7,
-      name: "Peraturan Menteri",
-      singkatan: "Permen",
-    });
-    await expect(client.findDocumentType("Undang-Undang")).resolves.toBeNull();
-    expect(calls[0]?.sql.toLowerCase()).toMatch(/lower\s*\(\s*name\s*\)|lower\s*\(\s*singkatan\s*\)/);
-    expect(calls.every((call) => !/insert\s+into\s+document_type/i.test(call.sql))).toBe(true);
   });
 
   test("findByJenisNomorTahun compares trimmed nomor and tahun as strings", async () => {

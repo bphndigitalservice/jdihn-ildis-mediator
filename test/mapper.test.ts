@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadJenisMapper } from "../src/mapper";
+import { createJenisResolution, loadJenisMapper, type LiveJenis } from "../src/mapper";
 
 describe("jenis mapper", () => {
   test("maps default seed jenis names case-insensitively", () => {
@@ -47,5 +47,65 @@ describe("jenis mapper", () => {
       }),
     );
     expect(() => loadJenisMapper(path)).toThrow();
+  });
+});
+
+describe("jenis resolution", () => {
+  const liveType = { id: 25, name: "PERATURAN MENTERI", singkatan: "PERMEN" };
+
+  function resolution(options: {
+    allowedJenis?: string[];
+    mappedId?: number | null;
+    type?: LiveJenis | null;
+  } = {}) {
+    return createJenisResolution({
+      allowedJenis: options.allowedJenis ?? ["Peraturan Menteri"],
+      mapper: {
+        resolve(jenis) {
+          if (options.mappedId === null) {
+            return null;
+          }
+          if (jenis === undefined) {
+            return null;
+          }
+          return options.mappedId ?? 25;
+        },
+      },
+      findDocumentTypeById: async () => (options.type === undefined ? liveType : options.type),
+    });
+  }
+
+  test("returns the live ILDIS type for an allowed jenis", async () => {
+    await expect(resolution().resolve("Peraturan Menteri")).resolves.toEqual({
+      outcome: "resolved",
+      type: liveType,
+    });
+  });
+
+  test("matches allowed jenis case-insensitively", async () => {
+    await expect(resolution().resolve("peraturan menteri")).resolves.toEqual({
+      outcome: "resolved",
+      type: liveType,
+    });
+  });
+
+  test("filters a jenis that is not on the allow list", async () => {
+    await expect(resolution().resolve("Undang-Undang")).resolves.toEqual({ outcome: "filtered" });
+  });
+
+  test("filters a padded jenis because allow-list compare does not trim", async () => {
+    await expect(resolution().resolve(" Peraturan Menteri ")).resolves.toEqual({ outcome: "filtered" });
+  });
+
+  test("fails when an allowed jenis has no mapper entry", async () => {
+    await expect(resolution({ mappedId: null }).resolve("Peraturan Menteri")).rejects.toThrow(
+      "missing mapper entry for jenis Peraturan Menteri",
+    );
+  });
+
+  test("fails when the mapped ILDIS type is missing", async () => {
+    await expect(resolution({ type: null }).resolve("Peraturan Menteri")).rejects.toThrow(
+      "missing document_type for id 25",
+    );
   });
 });

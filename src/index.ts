@@ -1,7 +1,9 @@
 import { createApp } from "./app";
 import { assertProductionConfig, loadConfig } from "./config";
+import { createDokumenCopy } from "./files";
 import { createIldisClient } from "./ildis";
-import { loadJenisMapper } from "./mapper";
+import { ingestEvent } from "./ingest";
+import { createJenisResolution, loadJenisMapper } from "./mapper";
 import { openStore } from "./store";
 
 const config = loadConfig();
@@ -30,7 +32,22 @@ function startServer(): void {
 
   const store = openStore(config.mappingDbPath);
   const ildis = createIldisClient(config);
-  const app = createApp({ ...config, store, ildis, mapper });
+  const copy = createDokumenCopy({
+    dokumenDir: config.ildisDokumenDir,
+    publicDomain: config.ildisPublicDomain,
+    timeoutMs: config.downloadTimeoutMs,
+    maxBytes: config.downloadMaxBytes,
+  });
+  const jenis = createJenisResolution({
+    allowedJenis: config.allowedJenis,
+    mapper,
+    findDocumentTypeById: (id) => ildis.findDocumentTypeById(id),
+  });
+  const app = createApp({
+    webhookSecret: config.webhookSecret,
+    checkHealth: () => store.ping(),
+    ingest: (event) => ingestEvent(event, { store, ildis, copy, jenis, allow: config }),
+  });
 
   Bun.serve({
     port: config.port,

@@ -11,19 +11,61 @@ const MAX_REDIRECTS = 5;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const BLOCKED_DOWNLOAD_HOSTS = blockedDownloadHosts();
 
-export type DownloadFetch = (
+type DownloadFetch = (
   input: string | URL | Request,
   init?: RequestInit,
 ) => Promise<Response>;
 
-export type DownloadPdfOptions = {
+type DownloadPdfOptions = {
   timeoutMs: number;
   maxBytes: number;
   allowPrivateHosts?: boolean;
   fetch?: DownloadFetch;
 };
 
-export async function downloadPdf(url: string, opts: DownloadPdfOptions): Promise<Uint8Array> {
+export type StoredDokumen = {
+  filename: string;
+  publicUrl: string;
+};
+
+export type DokumenCopy = {
+  store(
+    ildisId: number,
+    url: string,
+    original: string | undefined,
+    fallback: string,
+  ): Promise<StoredDokumen>;
+};
+
+export type DokumenCopyOptions = {
+  dokumenDir: string;
+  publicDomain: string;
+  timeoutMs: number;
+  maxBytes: number;
+  allowPrivateHosts?: boolean;
+  fetch?: DownloadFetch;
+};
+
+export function createDokumenCopy(options: DokumenCopyOptions): DokumenCopy {
+  return {
+    async store(ildisId, url, original, fallback) {
+      const bytes = await downloadPdf(url, {
+        timeoutMs: options.timeoutMs,
+        maxBytes: options.maxBytes,
+        allowPrivateHosts: options.allowPrivateHosts,
+        fetch: options.fetch,
+      });
+      const filename = storedFilename(ildisId, original, fallback);
+      await writeDokumenFile(options.dokumenDir, filename, bytes);
+      return {
+        filename,
+        publicUrl: `${options.publicDomain}/common/dokumen/${filename}`,
+      };
+    },
+  };
+}
+
+async function downloadPdf(url: string, opts: DownloadPdfOptions): Promise<Uint8Array> {
   const fetchImpl = opts.fetch ?? fetch;
   const signal = AbortSignal.timeout(opts.timeoutMs);
   let currentUrl = url;
@@ -56,7 +98,7 @@ export async function downloadPdf(url: string, opts: DownloadPdfOptions): Promis
   throw new Error("download exceeded redirect limit");
 }
 
-export function storedFilename(ildisId: number, original: string | undefined, fallback: string): string {
+function storedFilename(ildisId: number, original: string | undefined, fallback: string): string {
   const sanitized = sanitizeFilename(original) || sanitizeFilename(fallback) || DEFAULT_FALLBACK;
   const withPdf = ensurePdfExtension(sanitized);
   const prefix = `${ildisId}-`;
@@ -65,7 +107,7 @@ export function storedFilename(ildisId: number, original: string | undefined, fa
   return `${prefix}${name}`;
 }
 
-export function truncateKeepingPdfExtension(value: string, maxLength: number): string {
+function truncateKeepingPdfExtension(value: string, maxLength: number): string {
   const withPdf = ensurePdfExtension(value);
   if (withPdf.length <= maxLength) {
     return withPdf;
@@ -77,7 +119,7 @@ export function truncateKeepingPdfExtension(value: string, maxLength: number): s
   return `${stem.slice(0, maxLength - PDF_EXTENSION.length)}${PDF_EXTENSION}`;
 }
 
-export async function writeDokumenFile(dir: string, filename: string, bytes: Uint8Array): Promise<void> {
+async function writeDokumenFile(dir: string, filename: string, bytes: Uint8Array): Promise<void> {
   const targetDir = resolve(dir);
   const target = resolve(targetDir, filename);
   if (target !== targetDir && !target.startsWith(targetDir + sep)) {

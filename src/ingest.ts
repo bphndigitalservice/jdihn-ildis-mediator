@@ -1,30 +1,19 @@
-import type { Config } from "./config";
-import { downloadPdf, storedFilename, truncateKeepingPdfExtension, writeDokumenFile } from "./files";
-import { shouldIngest } from "./filter";
-import type { IldisClient } from "./ildis";
+import type { DokumenCopy } from "./files";
+import { shouldIngest, type AllowFilter } from "./filter";
+import type { IldisDocumentWriter } from "./ildis";
 import { mapDocument } from "./map";
-import type { JenisMapper } from "./mapper";
+import type { JenisResolution } from "./mapper";
 import type { Store } from "./store";
 import type { ForwarderEvent } from "./types";
 
-export type IngestFiles = {
-  downloadPdf: typeof downloadPdf;
-  storedFilename: typeof storedFilename;
-  writeDokumenFile: typeof writeDokumenFile;
-};
+export type IngestOutcome = "ingested" | "filtered" | "duplicate";
 
 export type IngestDeps = {
   store: Store;
-  ildis: IldisClient;
-  files: IngestFiles;
-  mapper: JenisMapper;
-  config: Config;
-};
-
-export const defaultIngestFiles: IngestFiles = {
-  downloadPdf,
-  storedFilename,
-  writeDokumenFile,
+  ildis: IldisDocumentWriter;
+  copy: DokumenCopy;
+  jenis: JenisResolution;
+  allow: AllowFilter;
 };
 
 const ingestLockTails = new Map<string, Promise<void>>();
@@ -32,34 +21,30 @@ const ingestLockTails = new Map<string, Promise<void>>();
 export async function ingestEvent(
   event: ForwarderEvent,
   deps: IngestDeps,
-): Promise<"ingested" | "filtered" | "duplicate"> {
+): Promise<IngestOutcome> {
   return withIngestLocks(event, () => ingestEventExclusive(event, deps));
 }
 
 async function ingestEventExclusive(
   event: ForwarderEvent,
   deps: IngestDeps,
-): Promise<"ingested" | "filtered" | "duplicate"> {
+): Promise<IngestOutcome> {
   if (deps.store.getProcessed(event.event_id) !== null) {
     return "duplicate";
   }
 
-  if (!shouldIngest(event, deps.config)) {
+  if (!shouldIngest(event, deps.allow)) {
     deps.store.markProcessed(event.event_id, "filtered", "filtered");
     return "filtered";
   }
 
-  const jenis = event.document.jenis ?? "";
-  const mappedId = deps.mapper.resolve(event.document.jenis);
-  if (mappedId === null) {
-    throw new Error(`missing mapper entry for jenis ${jenis}`);
-  }
-  const type = await deps.ildis.findDocumentTypeById(mappedId);
-  if (type === null) {
-    throw new Error(`missing document_type for id ${mappedId}`);
+  const resolved = await deps.jenis.resolve(event.document.jenis);
+  if (resolved.outcome === "filtered") {
+    deps.store.markProcessed(event.event_id, "filtered", "filtered");
+    return "filtered";
   }
 
-  const mapped = mapDocument(event, type);
+  const mapped = mapDocument(event, resolved.type);
   const ildisId = await resolveIldisId(event, mapped, deps);
 
   await copyPdfIfUsable(event, mapped.judul, ildisId, deps);
@@ -111,13 +96,13 @@ async function copyPdfIfUsable(
     return;
   }
 
-  const bytes = await deps.files.downloadPdf(url, downloadOpts(deps.config));
-  const filename = truncateStoredName(
-    deps.files.storedFilename(ildisId, event.document.fileDownload, "download.pdf"),
+  const stored = await deps.copy.store(ildisId, url, event.document.fileDownload, "download.pdf");
+  await deps.ildis.upsertLampiran(
+    ildisId,
+    stored.filename,
+    stored.publicUrl,
+    judul === "" ? stored.filename : judul,
   );
-  await deps.files.writeDokumenFile(deps.config.ildisDokumenDir, filename, bytes);
-  const publicUrl = `${deps.config.ildisPublicDomain}/common/dokumen/${filename}`;
-  await deps.ildis.upsertLampiran(ildisId, filename, publicUrl, judul === "" ? filename : judul);
 }
 
 async function copyAbstrakIfUsable(event: ForwarderEvent, ildisId: number, deps: IngestDeps): Promise<void> {
@@ -126,20 +111,8 @@ async function copyAbstrakIfUsable(event: ForwarderEvent, ildisId: number, deps:
     return;
   }
 
-  const bytes = await deps.files.downloadPdf(url, downloadOpts(deps.config));
-  const filename = truncateStoredName(
-    deps.files.storedFilename(ildisId, filenameFromUrl(url), "abstrak.pdf"),
-  );
-  await deps.files.writeDokumenFile(deps.config.ildisDokumenDir, filename, bytes);
-  await deps.ildis.setAbstrakFilename(ildisId, filename);
-}
-
-function truncateStoredName(filename: string): string {
-  return truncateKeepingPdfExtension(filename, 255);
-}
-
-function downloadOpts(config: Config): { timeoutMs: number; maxBytes: number } {
-  return { timeoutMs: config.downloadTimeoutMs, maxBytes: config.downloadMaxBytes };
+  const stored = await deps.copy.store(ildisId, url, filenameFromUrl(url), "abstrak.pdf");
+  await deps.ildis.setAbstrakFilename(ildisId, stored.filename);
 }
 
 function usableUrl(value: string | undefined): value is string {
