@@ -41,6 +41,21 @@ function mappedRow(overrides: Partial<IldisDocumentWrite> = {}): IldisDocumentWr
 }
 
 describe("ildis writer", () => {
+  test("resolves document type by id", async () => {
+    const { query, calls } = recordingQuery(() => [
+      { id: 25, name: "PERATURAN MENTERI", singkatan: "PERMEN" },
+    ]);
+    const client = createIldisClientFromQuery(query);
+
+    await expect(client.findDocumentTypeById(25)).resolves.toEqual({
+      id: 25,
+      name: "PERATURAN MENTERI",
+      singkatan: "PERMEN",
+    });
+    expect(calls[0]?.sql).toContain("?");
+    expect(calls[0]?.params).toEqual([25]);
+  });
+
   test("resolves document type by name", async () => {
     const { query, calls } = recordingQuery(() => [
       { id: 7, name: "Peraturan Menteri", singkatan: "Permen" },

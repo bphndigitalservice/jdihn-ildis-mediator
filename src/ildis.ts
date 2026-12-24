@@ -7,6 +7,7 @@ export type QueryFn = (sql: string, params?: unknown[]) => Promise<unknown>;
 
 export type IldisClient = {
   findDocumentType(jenis: string): Promise<{ id: number; name: string; singkatan: string } | null>;
+  findDocumentTypeById(id: number): Promise<{ id: number; name: string; singkatan: string } | null>;
   findByJenisNomorTahun(jenis: string, nomor: string, tahun: string): Promise<number[]>;
   insertDocument(row: IldisDocumentWrite): Promise<number>;
   updateDocument(id: number, row: IldisDocumentWrite): Promise<void>;
@@ -64,6 +65,27 @@ export function createIldisClientFromQuery(query: QueryFn): IldisClient {
            ORDER BY id ASC
            LIMIT 1`,
           [jenis, jenis],
+        ),
+      );
+      const row = rows[0];
+      if (row === undefined) {
+        return null;
+      }
+      return {
+        id: Number(row.id),
+        name: String(row.name ?? ""),
+        singkatan: String(row.singkatan ?? ""),
+      };
+    },
+
+    async findDocumentTypeById(id: number) {
+      const rows = asRows(
+        await query(
+          `SELECT id, name, singkatan
+           FROM document_type
+           WHERE id = ?
+           LIMIT 1`,
+          [id],
         ),
       );
       const row = rows[0];
