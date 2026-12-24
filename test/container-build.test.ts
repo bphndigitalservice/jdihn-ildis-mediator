@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const repoRoot = join(import.meta.dir, "..");
@@ -16,6 +18,22 @@ async function run(args: string[], env: Record<string, string | undefined> = {})
   const stdout = await new Response(proc.stdout).text();
   const stderr = await new Response(proc.stderr).text();
   return { exitCode, stdout, stderr, output: `${stdout}${stderr}` };
+}
+
+function stubCli(): { cli: string; logPath: string } {
+  const dir = mkdtempSync(join(tmpdir(), "container-build-cli-"));
+  const cli = join(dir, "container-cli");
+  const logPath = join(dir, "cli.log");
+  writeFileSync(
+    cli,
+    `#!/usr/bin/env bash
+echo "$@" >> "${logPath}"
+exit 0
+`,
+  );
+  chmodSync(cli, 0o755);
+  writeFileSync(logPath, "");
+  return { cli, logPath };
 }
 
 describe("container-build.sh", () => {
@@ -48,6 +66,30 @@ describe("container-build.sh", () => {
   test("DOCKER_IMAGE_NAME remains overridable", async () => {
     const source = await Bun.file(script).text();
     expect(source).toContain('IMAGE_NAME="${DOCKER_IMAGE_NAME:-jdihn-ildis-mediator}"');
+  });
+
+  test("empty registry password does not invoke the container CLI", async () => {
+    const { cli, logPath } = stubCli();
+    const result = await run(["--version", "1.0.0"], {
+      CONTAINER_CLI: cli,
+      DOCKER_REGISTRY_USERNAME: "user",
+      DOCKER_REGISTRY_PASSWORD: "",
+    });
+    expect(result.exitCode).not.toBe(0);
+    expect(result.output).toContain("DOCKER_REGISTRY_PASSWORD");
+    expect(readFileSync(logPath, "utf8")).toBe("");
+  });
+
+  test("non-semver version exits before login", async () => {
+    const { cli, logPath } = stubCli();
+    const result = await run(["--version", "foo"], {
+      CONTAINER_CLI: cli,
+      DOCKER_REGISTRY_USERNAME: "user",
+      DOCKER_REGISTRY_PASSWORD: "secret",
+    });
+    expect(result.exitCode).not.toBe(0);
+    expect(result.output.toLowerCase()).toContain("version");
+    expect(readFileSync(logPath, "utf8")).toBe("");
   });
 
   test("README documents the mediator registry release command", async () => {

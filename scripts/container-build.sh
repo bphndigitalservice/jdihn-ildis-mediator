@@ -77,6 +77,18 @@ if [[ -z "$VERSION" ]]; then
   usage
   exit 1
 fi
+if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "Error: --version must be a semantic version like 1.0.0"
+  exit 1
+fi
+if [[ -z "${DOCKER_REGISTRY_USERNAME:-}" ]]; then
+  echo "Error: DOCKER_REGISTRY_USERNAME is required"
+  exit 1
+fi
+if [[ -z "${DOCKER_REGISTRY_PASSWORD:-}" ]]; then
+  echo "Error: DOCKER_REGISTRY_PASSWORD is required"
+  exit 1
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -91,7 +103,7 @@ FULL_IMAGE_NAME="${REGISTRY}/${REPOSITORY_PATH}/${IMAGE_NAME}"
 
 # Container registry login
 echo "Logging in to $REGISTRY..."
-echo "${DOCKER_REGISTRY_PASSWORD:?DOCKER_REGISTRY_PASSWORD is required}" | $CONTAINER_CLI login "$REGISTRY" -u "${DOCKER_REGISTRY_USERNAME:?DOCKER_REGISTRY_USERNAME is required}" --password-stdin
+echo "${DOCKER_REGISTRY_PASSWORD}" | $CONTAINER_CLI login "$REGISTRY" -u "${DOCKER_REGISTRY_USERNAME}" --password-stdin
 
 # Tag strategy: semver + latest
 TAGS=(
