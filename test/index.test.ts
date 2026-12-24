@@ -6,7 +6,7 @@ const repoRoot = join(import.meta.dir, "..");
 describe("production entry", () => {
   test("empty WEBHOOK_SECRET cannot start the production process", async () => {
     const proc = Bun.spawn({
-      cmd: ["/opt/homebrew/bin/bun", "run", "src/index.ts"],
+      cmd: [process.execPath, "run", "src/index.ts"],
       cwd: repoRoot,
       env: {
         ...process.env,
@@ -32,7 +32,7 @@ describe("production entry", () => {
 
   test("missing mapper file cannot start the production process", async () => {
     const proc = Bun.spawn({
-      cmd: ["/opt/homebrew/bin/bun", "run", "src/index.ts"],
+      cmd: [process.execPath, "run", "src/index.ts"],
       cwd: repoRoot,
       env: {
         ...process.env,
@@ -57,7 +57,7 @@ describe("production entry", () => {
 
   test("healthcheck exits non-zero when the server is down", async () => {
     const proc = Bun.spawn({
-      cmd: ["/opt/homebrew/bin/bun", "run", "src/index.ts", "--healthcheck"],
+      cmd: [process.execPath, "run", "src/index.ts", "--healthcheck"],
       cwd: repoRoot,
       env: {
         ...process.env,
