@@ -1,0 +1,138 @@
+import type { Config } from "./config";
+import { downloadPdf, storedFilename, writeDokumenFile } from "./files";
+import { shouldIngest } from "./filter";
+import type { IldisClient } from "./ildis";
+import { mapDocument } from "./map";
+import type { Store } from "./store";
+import type { ForwarderEvent } from "./types";
+
+export type IngestFiles = {
+  downloadPdf: typeof downloadPdf;
+  storedFilename: typeof storedFilename;
+  writeDokumenFile: typeof writeDokumenFile;
+};
+
+export type IngestDeps = {
+  store: Store;
+  ildis: IldisClient;
+  files: IngestFiles;
+  config: Config;
+};
+
+export const defaultIngestFiles: IngestFiles = {
+  downloadPdf,
+  storedFilename,
+  writeDokumenFile,
+};
+
+export async function ingestEvent(
+  event: ForwarderEvent,
+  deps: IngestDeps,
+): Promise<"ingested" | "filtered" | "duplicate"> {
+  if (deps.store.getProcessed(event.event_id) !== null) {
+    return "duplicate";
+  }
+
+  if (!shouldIngest(event, deps.config)) {
+    deps.store.markProcessed(event.event_id, "filtered", "filtered");
+    return "filtered";
+  }
+
+  const jenis = event.document.jenis ?? "";
+  const type = await deps.ildis.findDocumentType(jenis);
+  if (type === null) {
+    throw new Error(`missing document_type for jenis ${jenis}`);
+  }
+
+  const mapped = mapDocument(event, type);
+  const ildisId = await resolveIldisId(event, mapped, deps);
+
+  await copyPdfIfUsable(event, mapped.judul, ildisId, deps);
+  await copyAbstrakIfUsable(event, ildisId, deps);
+
+  deps.store.putMapping(event.document_id, ildisId, event.source_name, event.origin_key);
+  deps.store.markProcessed(event.event_id, "ingested", `wrote ildis ${ildisId}`);
+  return "ingested";
+}
+
+async function resolveIldisId(
+  event: ForwarderEvent,
+  mapped: ReturnType<typeof mapDocument>,
+  deps: IngestDeps,
+): Promise<number> {
+  const mappedId = deps.store.getMappedIldisId(event.document_id);
+  if (mappedId !== null) {
+    await deps.ildis.updateDocument(mappedId, mapped);
+    return mappedId;
+  }
+
+  const matches = await deps.ildis.findByJenisNomorTahun(
+    mapped.jenis_peraturan,
+    mapped.nomor_peraturan,
+    mapped.tahun_terbit,
+  );
+  const existingId = matches[0];
+  if (existingId !== undefined) {
+    if (matches.length > 1) {
+      console.warn(
+        `multiple ildis matches for ${mapped.jenis_peraturan} ${mapped.nomor_peraturan} ${mapped.tahun_terbit}; using lowest id ${existingId}`,
+      );
+    }
+    await deps.ildis.updateDocument(existingId, mapped);
+    return existingId;
+  }
+
+  return deps.ildis.insertDocument(mapped);
+}
+
+async function copyPdfIfUsable(
+  event: ForwarderEvent,
+  judul: string,
+  ildisId: number,
+  deps: IngestDeps,
+): Promise<void> {
+  const url = event.document.urlDownload;
+  if (!usableUrl(url)) {
+    return;
+  }
+
+  const bytes = await deps.files.downloadPdf(url, downloadOpts(deps.config));
+  const filename = deps.files.storedFilename(ildisId, event.document.fileDownload, "download.pdf");
+  await deps.files.writeDokumenFile(deps.config.ildisDokumenDir, filename, bytes);
+  const publicUrl = `${deps.config.ildisPublicDomain}/common/dokumen/${filename}`;
+  await deps.ildis.upsertLampiran(ildisId, filename, publicUrl, judul === "" ? filename : judul);
+}
+
+async function copyAbstrakIfUsable(event: ForwarderEvent, ildisId: number, deps: IngestDeps): Promise<void> {
+  const url = event.document.urlAbstrak;
+  if (!usableUrl(url)) {
+    return;
+  }
+
+  const bytes = await deps.files.downloadPdf(url, downloadOpts(deps.config));
+  const filename = deps.files.storedFilename(ildisId, filenameFromUrl(url), "abstrak.pdf");
+  await deps.files.writeDokumenFile(deps.config.ildisDokumenDir, filename, bytes);
+  await deps.ildis.setAbstrakFilename(ildisId, filename);
+}
+
+function downloadOpts(config: Config): { timeoutMs: number; maxBytes: number } {
+  return { timeoutMs: config.downloadTimeoutMs, maxBytes: config.downloadMaxBytes };
+}
+
+function usableUrl(value: string | undefined): value is string {
+  if (value === undefined) {
+    return false;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed !== "-";
+}
+
+function filenameFromUrl(url: string): string | undefined {
+  try {
+    const pathname = new URL(url).pathname;
+    const segment = pathname.split("/").filter((part) => part.length > 0).at(-1);
+    return segment === undefined || segment.length === 0 ? undefined : segment;
+  } catch {
+    return undefined;
+  }
+}

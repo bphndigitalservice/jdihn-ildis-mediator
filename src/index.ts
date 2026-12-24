@@ -1,11 +1,16 @@
 import { createApp } from "./app";
+import { loadConfig } from "./config";
+import { createIldisClient } from "./ildis";
+import { openStore } from "./store";
 
-const port = Number(process.env.PORT) || 8787;
-const app = createApp();
+const config = loadConfig();
+const store = openStore(config.mappingDbPath);
+const ildis = createIldisClient(config);
+const app = createApp({ ...config, store, ildis });
 
 Bun.serve({
-  port,
+  port: config.port,
   fetch: app.fetch,
 });
 
-console.log(`Listening on http://localhost:${port}`);
+console.log(`Listening on http://localhost:${config.port}`);

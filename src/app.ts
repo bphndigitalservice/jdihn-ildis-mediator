@@ -1,8 +1,19 @@
 import { Hono } from "hono";
 import { loadConfig, type Config } from "./config";
 import { verifySignature } from "./hmac";
+import type { IldisClient } from "./ildis";
+import { defaultIngestFiles, ingestEvent, type IngestFiles } from "./ingest";
+import type { Store } from "./store";
+import type { ForwarderEvent } from "./types";
 
-export function createApp(overrides?: Partial<Config>): Hono {
+export type AppOptions = Partial<Config> & {
+  store?: Store;
+  ildis?: IldisClient;
+  files?: IngestFiles;
+};
+
+export function createApp(options?: AppOptions): Hono {
+  const { store, ildis, files, ...overrides } = options ?? {};
   const config: Config = { ...loadConfig(), ...overrides };
   const app = new Hono();
 
@@ -15,8 +26,21 @@ export function createApp(overrides?: Partial<Config>): Hono {
       return c.body(null, 401);
     }
 
-    // Ingest is added in a later task.
-    return c.body(null, 401);
+    try {
+      if (store === undefined || ildis === undefined) {
+        throw new Error("ingest dependencies are not configured");
+      }
+      const event = JSON.parse(body) as ForwarderEvent;
+      const outcome = await ingestEvent(event, {
+        store,
+        ildis,
+        files: files ?? defaultIngestFiles,
+        config,
+      });
+      return c.json({ outcome }, 200);
+    } catch {
+      return c.body(null, 500);
+    }
   });
 
   return app;
