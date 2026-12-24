@@ -74,4 +74,38 @@ describe("host deploy artifacts", () => {
     expect(readme).toContain("/opt/jim/jim");
     expect(readme).toContain("./jim --healthcheck");
   });
+
+  test("Ubuntu installer runs without cloning the repository", async () => {
+    const install = await read("deploy/install-ubuntu.sh");
+    expect(install).toContain("jim-linux-x64");
+    expect(install).toContain("bphndigitalservice/jdihn-ildis-mediator");
+    expect(install).toContain("/opt/jim/jim");
+    expect(install).toContain("jim.service");
+    expect(install).toContain("systemctl enable");
+    expect(install).toContain("/var/lib/jim/mapping.sqlite");
+    expect(install).toContain("x86_64");
+    expect(install).toContain("ubuntu");
+    expect(install).not.toContain("git clone");
+    expect(install).not.toContain("dist/jim");
+  });
+
+  test("Ubuntu installer help does not require root", async () => {
+    const proc = Bun.spawn({
+      cmd: ["bash", join(repoRoot, "deploy/install-ubuntu.sh"), "--help"],
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const exitCode = await proc.exited;
+    const output = `${await new Response(proc.stdout).text()}${await new Response(proc.stderr).text()}`;
+    expect(exitCode).toBe(0);
+    expect(output).toContain("install-ubuntu.sh");
+    expect(output).toContain("jim-linux-x64");
+  });
+
+  test("README documents the Ubuntu one-line install", async () => {
+    const readme = await read("README.md");
+    expect(readme).toContain("deploy/install-ubuntu.sh");
+    expect(readme).toContain("curl -fsSL");
+    expect(readme).toContain("sudo bash");
+  });
 });

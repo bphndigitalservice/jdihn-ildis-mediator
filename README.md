@@ -224,9 +224,18 @@ That writes `dist/jim-linux-x64`. GitHub Releases attach the same file. Host ins
 | `deploy/jim.service` | systemd unit. Runs `/opt/jim/jim` as user `jim`. |
 | `deploy/jim.sysusers` | Creates the `jim` system user. |
 | `deploy/jim.tmpfiles` | Creates `/opt/jim` and `/var/lib/jim`. |
-| `deploy/install.sh` | Installs the binary, mapper, env file, and unit. |
+| `deploy/install.sh` | Installs the binary, mapper, env file, and unit from a checkout. |
+| `deploy/install-ubuntu.sh` | Ubuntu one-line install. Downloads the release binary; no clone required. |
 
-On the target host, from a checkout that already contains `dist/jim`:
+On Ubuntu x86_64, install from the GitHub Release without cloning this repository:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/bphndigitalservice/jdihn-ildis-mediator/main/deploy/install-ubuntu.sh | sudo bash
+```
+
+That runs `deploy/install-ubuntu.sh`. It downloads `jim-linux-x64` from the latest release, installs `/opt/jim/jim`, and enables `jim.service`. Pin a version with `JIM_VERSION=1.0.0`.
+
+On a host that already has a checkout containing `dist/jim`:
 
 ```bash
 sudo ./deploy/install.sh
@@ -304,7 +313,7 @@ The default platform is `linux/amd64`. The script pushes `container-registry.bph
 Each release:
 
 - tags `vX.Y.Z`
-- publishes `dist/jim-linux-x64` on the GitHub Release
+- publishes `dist/jim-linux-x64` and `deploy/install-ubuntu.sh` on the GitHub Release
 - pushes `ghcr.io/bphndigitalservice/jdihn-ildis-mediator` with tags `X.Y.Z`, `X.Y`, `X`, and `latest`
 
 The workflow uses `GITHUB_TOKEN`. The repository Actions settings must allow read and write permissions, and package writes to GHCR.

@@ -158,6 +158,7 @@ describe("linux x64 jim and GitHub release", () => {
     expect(workflow).toContain("scripts/next-version.sh");
     expect(workflow).toContain("compile:linux-x64");
     expect(workflow).toContain("jim-linux-x64");
+    expect(workflow).toContain("install-ubuntu.sh");
     expect(workflow).toContain("jdihn-ildis-mediator");
     expect(workflow).toMatch(/1\.0\.0|semver|next-version/);
   });
