@@ -1,11 +1,11 @@
 {
-  "name": "jdihn-ildis-forwarder",
+  "name": "jdihn-ildis-mediator",
   "private": true,
   "type": "module",
   "scripts": {
     "test": "bun test",
     "dev": "bun run src/index.ts",
-    "compile": "mkdir -p dist && bun compile ./src/index.ts --outfile dist/jdihn-ildis-forwarder --minify --sourcemap=none --compile-autoload-dotenv"
+    "compile": "mkdir -p dist && bun compile ./src/index.ts --outfile dist/jdihn-ildis-mediator --minify --sourcemap=none --compile-autoload-dotenv"
   },
   "dependencies": {
     "hono": "^4.11.1",

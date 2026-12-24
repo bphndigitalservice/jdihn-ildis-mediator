@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "jdihn-ildis-forwarder",
+      "name": "jdihn-ildis-mediator",
       "dependencies": {
         "hono": "^4.11.1",
         "mysql2": "^3.27.0",

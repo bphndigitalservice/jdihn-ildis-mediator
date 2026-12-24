@@ -1,6 +1,6 @@
-# JDIHN ILDIS Forwarder
+# JDIHN ILDIS Mediator
 
-Hono + Bun service that receives signed JDIHN sync-push webhooks and writes matching published peraturan into JDIH Kemenkum (ILDIS). ILDIS application code is not changed. The forwarder talks to ILDIS only through MySQL and the `common/dokumen` directory.
+Hono + Bun service that receives signed JDIHN sync-push webhooks and writes matching published peraturan into JDIH Kemenkum (ILDIS). ILDIS application code is not changed. The mediator talks to ILDIS only through MySQL and the `common/dokumen` directory.
 
 ## Run
 
@@ -36,9 +36,9 @@ bun install
 bun run compile
 ```
 
-That writes `dist/jdihn-ildis-forwarder`. Copy these files onto the host, keeping them in one working directory:
+That writes `dist/jdihn-ildis-mediator`. Copy these files onto the host, keeping them in one working directory:
 
-- `jdihn-ildis-forwarder` (from `dist/jdihn-ildis-forwarder`)
+- `jdihn-ildis-mediator` (from `dist/jdihn-ildis-mediator`)
 - `mapper.json`
 - `.env` created from `.env.example`
 
@@ -47,30 +47,30 @@ Edit `.env` with production values. Set `MAPPING_DB_PATH` to a writable SQLite f
 The process user must be able to write `MAPPING_DB_PATH` and `ILDIS_DOKUMEN_DIR`, and must be able to reach ILDIS MySQL. Start from that working directory so the binary can load `.env`:
 
 ```bash
-chmod 755 ./jdihn-ildis-forwarder
-./jdihn-ildis-forwarder
+chmod 755 ./jdihn-ildis-mediator
+./jdihn-ildis-mediator
 ```
 
 A systemd unit can keep it running:
 
 ```ini
 [Unit]
-Description=JDIHN ILDIS Forwarder
+Description=JDIHN ILDIS Mediator
 After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=/opt/jdihn-ildis-forwarder
-ExecStart=/opt/jdihn-ildis-forwarder/jdihn-ildis-forwarder
+WorkingDirectory=/opt/jdihn-ildis-mediator
+ExecStart=/opt/jdihn-ildis-mediator/jdihn-ildis-mediator
 Restart=on-failure
-User=forwarder
-Group=forwarder
+User=mediator
+Group=mediator
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-Give `forwarder` write access to the mapping SQLite directory and to `ILDIS_DOKUMEN_DIR`. Check the binary with `./jdihn-ildis-forwarder --healthcheck` after it is listening.
+Give `mediator` write access to the mapping SQLite directory and to `ILDIS_DOKUMEN_DIR`. Check the binary with `./jdihn-ildis-mediator --healthcheck` after it is listening.
 
 ### Docker
 
@@ -92,8 +92,8 @@ Useful commands:
 
 ```bash
 docker compose ps
-docker compose logs -f forwarder
-docker compose restart forwarder
+docker compose logs -f mediator
+docker compose restart mediator
 curl -fsS http://127.0.0.1:8787/health
 ```
 
@@ -119,7 +119,7 @@ Copy `.env.example` and fill in real values. Do not commit `.env`.
 
 Empty `ALLOWED_SOURCE_NAMES`, or both institution lists empty, means ingest nothing. Those events are acknowledged as filtered and ILDIS is left unchanged.
 
-`ALLOWED_JENIS` remains the ingest filter. After a jenis is allowed, the mapper translates it to an ILDIS `document_type.id`. Default `mapper.json` uses ILDIS seed IDs: Peraturan Menteri → `25`, Peraturan Kementerian → `16`. Lookup is case-insensitive. If production ILDIS IDs differ from the seed, edit the mounted `mapper.json`; do not rebuild the binary. The forwarder then reads the live ILDIS `name` and `singkatan` for that ID. A missing mapper entry or missing ILDIS row fails the event and leaves it unprocessed. The production process refuses to start if the mapper file cannot be loaded.
+`ALLOWED_JENIS` remains the ingest filter. After a jenis is allowed, the mapper translates it to an ILDIS `document_type.id`. Default `mapper.json` uses ILDIS seed IDs: Peraturan Menteri → `25`, Peraturan Kementerian → `16`. Lookup is case-insensitive. If production ILDIS IDs differ from the seed, edit the mounted `mapper.json`; do not rebuild the binary. The mediator then reads the live ILDIS `name` and `singkatan` for that ID. A missing mapper entry or missing ILDIS row fails the event and leaves it unprocessed. The production process refuses to start if the mapper file cannot be loaded.
 
 Download timeout and size cap are code defaults, not env-parsed: 15000 ms and 50 MiB. A PDF download must start with `%PDF`. Stored PDF and abstrak filenames always end with `.pdf` so ILDIS `SafeDownload` can serve them.
 
@@ -131,14 +131,14 @@ v1 writes `teuBadan` to `document.teu` as specified. The public peraturan view r
 
 ## ILDIS permissions
 
-The forwarder process needs:
+The mediator process needs:
 
 - Network access to ILDIS MySQL.
 - MySQL rights to `SELECT` on `document_type`, and `SELECT`, `INSERT`, and `UPDATE` on `document` and `data_lampiran`.
 - Write access to `ILDIS_DOKUMEN_DIR` so PDF and abstrak files can be stored.
 - Write access to the directory that holds `MAPPING_DB_PATH`.
 
-The forwarder does not create `document_type` rows, unpublish documents, or delete ILDIS rows.
+The mediator does not create `document_type` rows, unpublish documents, or delete ILDIS rows.
 
 ## Tests
 
