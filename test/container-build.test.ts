@@ -49,4 +49,13 @@ describe("container-build.sh", () => {
     const source = await Bun.file(script).text();
     expect(source).toContain('IMAGE_NAME="${DOCKER_IMAGE_NAME:-jdihn-ildis-mediator}"');
   });
+
+  test("README documents the mediator registry release command", async () => {
+    const readme = await Bun.file(join(repoRoot, "README.md")).text();
+    expect(readme).toContain("./scripts/container-build.sh --version 1.0.0");
+    expect(readme).toContain("DOCKER_REGISTRY_USERNAME");
+    expect(readme).toContain("DOCKER_REGISTRY_PASSWORD");
+    expect(readme).toContain("linux/amd64");
+    expect(readme).toContain("jdihn-ildis-mediator");
+  });
 });

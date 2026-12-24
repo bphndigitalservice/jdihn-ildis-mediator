@@ -99,6 +99,16 @@ curl -fsS http://127.0.0.1:8787/health
 
 Compose publishes `PORT` (default `8787`) on the host.
 
+To build and push a versioned image to the private registry:
+
+```bash
+export DOCKER_REGISTRY_USERNAME=...
+export DOCKER_REGISTRY_PASSWORD=...
+./scripts/container-build.sh --version 1.0.0
+```
+
+The default platform is `linux/amd64`. The script pushes `container-registry.bphn.go.id/internal-bphn/jdihn-ildis-mediator` with tags `1.0.0`, `1.0`, `1`, and `latest`.
+
 ## Configuration
 
 Copy `.env.example` and fill in real values. Do not commit `.env`.
