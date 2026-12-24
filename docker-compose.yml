@@ -1,0 +1,28 @@
+services:
+  forwarder:
+    build: .
+    image: jdihn-ildis-forwarder
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: ${PORT:-8787}
+      MAPPING_DB_PATH: /data/mapping.sqlite
+      ILDIS_DOKUMEN_DIR: /ildis/common/dokumen
+    ports:
+      - "${PORT:-8787}:${PORT:-8787}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - mapping-data:/data
+      - ${ILDIS_DOKUMEN_DIR:?Set ILDIS_DOKUMEN_DIR in .env to the host dokumen directory}:/ildis/common/dokumen
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:${PORT:-8787}/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  mapping-data:

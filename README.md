@@ -13,6 +13,29 @@ bun run src/index.ts
 
 Bun loads `.env` automatically. The process listens on `PORT` (default `8787`).
 
+## Compile (AOT)
+
+```bash
+bun run compile
+./dist/jdihn-ildis-forwarder
+```
+
+`bun compile` type-checks the program and writes a standalone executable. The compiled binary loads `.env` from the working directory. `bun compile` only targets the platform it runs on.
+
+## Docker
+
+The image builds that AOT executable, then runs it on Debian slim.
+
+```bash
+cp .env.example .env
+# edit .env
+# ILDIS_DOKUMEN_DIR must be the host path of ILDIS common/dokumen
+# If MySQL runs on the host, set ILDIS_DB_HOST=host.docker.internal
+docker compose up --build
+```
+
+Compose mounts `ILDIS_DOKUMEN_DIR` from the host and keeps the mapping SQLite file in the `mapping-data` volume. The container user is uid `10001`; that user must be able to write the dokumen directory.
+
 - `GET /health` — process is up. When the mapping store is open, health also runs `SELECT 1` on SQLite and returns 503 if the mapping DB is unreachable.
 - `POST /webhooks/jdihn` — HMAC-SHA256 of the raw body in `X-JDIHN-Signature` (`sha256=<hex>`), using `WEBHOOK_SECRET` (same value as the hub `FORWARDER_WEBHOOK_SECRET`). `WEBHOOK_SECRET` is required; the production process refuses to start when it is empty.
 
