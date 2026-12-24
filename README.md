@@ -13,33 +13,91 @@ bun run src/index.ts
 
 Bun loads `.env` automatically. The process listens on `PORT` (default `8787`).
 
-## Compile (AOT)
+## Deploy
+
+Both production shapes need the same ILDIS access, a non-empty `WEBHOOK_SECRET`, a readable `mapper.json`, and a writable mapping SQLite path plus `ILDIS_DOKUMEN_DIR`. Point the JDIHN hub webhook at `POST /webhooks/jdihn` with the same HMAC secret as `FORWARDER_WEBHOOK_SECRET`. After `mapper.json` changes, restart the process so it reloads the file.
+
+Confirm the process is up:
 
 ```bash
-bun run compile
-./dist/jdihn-ildis-forwarder
+curl -fsS http://127.0.0.1:8787/health
 ```
 
-`bun compile` type-checks the program and writes a standalone executable. The compiled binary loads `.env` from the working directory. `bun compile` only targets the platform it runs on.
+`GET /health` returns ok when the process is listening. When the mapping store is open, health also runs `SELECT 1` on SQLite and returns 503 if the mapping DB is unreachable.
 
-The binary reads `mapper.json` from disk. Place `mapper.json` in the working directory, or set `MAPPER_PATH` to the file. The JSON is not embedded in the executable.
+`POST /webhooks/jdihn` expects HMAC-SHA256 of the raw body in `X-JDIHN-Signature` (`sha256=<hex>`). The production process refuses to start when `WEBHOOK_SECRET` is empty or when the mapper file cannot be loaded.
 
-## Docker
+### Binary
 
-The image builds that AOT executable, then runs it on distroless as uid `10001` with a read-only root filesystem.
+Compile on the same OS and CPU architecture that will run the service. Bun 1.5.0 is required on the build machine. The target host runs the compiled executable with `mapper.json` and `.env`.
+
+```bash
+bun install
+bun run compile
+```
+
+That writes `dist/jdihn-ildis-forwarder`. Copy these files onto the host, keeping them in one working directory:
+
+- `jdihn-ildis-forwarder` (from `dist/jdihn-ildis-forwarder`)
+- `mapper.json`
+- `.env` created from `.env.example`
+
+Edit `.env` with production values. Set `MAPPING_DB_PATH` to a writable SQLite file, `MAPPER_PATH=./mapper.json`, and `ILDIS_DOKUMEN_DIR` to the host ILDIS `common/dokumen` directory. If production ILDIS `document_type` IDs differ from the seed defaults, edit `mapper.json` before start.
+
+The process user must be able to write `MAPPING_DB_PATH` and `ILDIS_DOKUMEN_DIR`, and must be able to reach ILDIS MySQL. Start from that working directory so the binary can load `.env`:
+
+```bash
+chmod 755 ./jdihn-ildis-forwarder
+./jdihn-ildis-forwarder
+```
+
+A systemd unit can keep it running:
+
+```ini
+[Unit]
+Description=JDIHN ILDIS Forwarder
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/jdihn-ildis-forwarder
+ExecStart=/opt/jdihn-ildis-forwarder/jdihn-ildis-forwarder
+Restart=on-failure
+User=forwarder
+Group=forwarder
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Give `forwarder` write access to the mapping SQLite directory and to `ILDIS_DOKUMEN_DIR`. Check the binary with `./jdihn-ildis-forwarder --healthcheck` after it is listening.
+
+### Docker
+
+The image builds the AOT executable, then runs it on distroless as uid `10001` with a read-only root filesystem.
 
 ```bash
 cp .env.example .env
 # edit .env
 # ILDIS_DOKUMEN_DIR must be the host path of ILDIS common/dokumen
 # If MySQL runs on the host, set ILDIS_DB_HOST=host.docker.internal
-docker compose up --build
+docker compose up --build -d
 ```
 
-Compose mounts `ILDIS_DOKUMEN_DIR` from the host, keeps the mapping SQLite file in the `mapping-data` volume, and mounts `./mapper.json` read-only at `/config/mapper.json`. The container user is uid `10001`; that user must be able to write the dokumen directory. Secrets can be supplied as `WEBHOOK_SECRET` / `ILDIS_DB_PASSWORD` or as files through `WEBHOOK_SECRET_FILE` / `ILDIS_DB_PASSWORD_FILE`. The image sets `MAPPER_PATH=/config/mapper.json` and does not copy the mapper into the executable.
+Compose mounts `ILDIS_DOKUMEN_DIR` from the host, keeps the mapping SQLite file in the `mapping-data` volume, and mounts `./mapper.json` read-only at `/config/mapper.json`. The image sets `MAPPER_PATH=/config/mapper.json`. `mapper.json` stays on the host; edit it there and restart the container.
 
-- `GET /health` — process is up. When the mapping store is open, health also runs `SELECT 1` on SQLite and returns 503 if the mapping DB is unreachable.
-- `POST /webhooks/jdihn` — HMAC-SHA256 of the raw body in `X-JDIHN-Signature` (`sha256=<hex>`), using `WEBHOOK_SECRET` (same value as the hub `FORWARDER_WEBHOOK_SECRET`). `WEBHOOK_SECRET` is required; the production process refuses to start when it is empty.
+Uid `10001` must be able to write the host dokumen directory. Secrets can be supplied as `WEBHOOK_SECRET` / `ILDIS_DB_PASSWORD` in `.env`. File-based secrets need `WEBHOOK_SECRET_FILE` / `ILDIS_DB_PASSWORD_FILE` plus extra Compose mounts for those files.
+
+Useful commands:
+
+```bash
+docker compose ps
+docker compose logs -f forwarder
+docker compose restart forwarder
+curl -fsS http://127.0.0.1:8787/health
+```
+
+Compose publishes `PORT` (default `8787`) on the host.
 
 ## Configuration
 

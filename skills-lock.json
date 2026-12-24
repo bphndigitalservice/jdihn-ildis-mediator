@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "container-hardening": {
+      "commit": "0365f57a079b1332f95cf26e31dd2d5332a8399f",
+      "computedHash": "66d7207f8ed9af2bc11e3da7bfb17f7c1766c5a5d198c88521383cfb5f082114",
+      "skillPath": "security/hardening/container-hardening/SKILL.md",
+      "source": "BagelHole/DevOps-Security-Agent-Skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
